@@ -1,15 +1,14 @@
-"""Export a self-contained rehearsal with explicit recorded results and simulated saves."""
+"""Export an independent interactive browser solver with simulated saves."""
 import base64
 import json
 import re
 import sys
-from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(root), str(root / ".local/lib")]
-from backend.school import STARTS, CUTOFFS, BLOCKS
+from backend.school import DEFAULT
 from backend.service import Service, digest
 from backend.store import SQLiteStore
 
@@ -23,10 +22,8 @@ def export(target):
     doc = (static / "index.html").read_text(encoding="utf8")
     with TemporaryDirectory() as temp:
         app = Service(SQLiteStore(Path(temp) / "demo.db"), digest("offline"), True)
-        rows = {}
-        for a, b, c in product(STARTS, CUTOFFS, BLOCKS):
-            _, result = app.handle("POST /api/preview", dict(startMin=a, cutoffMin=b, block=c))
-            rows[f"{a}-{b}-{c}"] = result
+        _, rows = app.handle("POST /api/preview", DEFAULT)
+        rows = {"source": rows["source"], "authorization": {"policy": rows["authorization"]["policy"]}}
     js = (static / re.search(r'src="/([^"]+\.js)"', doc)[1]).read_text(encoding="utf8")
     css = (static / re.search(r'href="/([^"]+\.css)"', doc)[1]).read_text(encoding="utf8")
     for path in (static / "assets").glob("*.woff2"):
@@ -40,7 +37,7 @@ def export(target):
                       + '</script><script type="module">' + js.replace("</script", r"<\/script")
                       + "</script><!--\n" + credits.replace("--", "- -") + "\n--></body>")
     target.write_text(doc, encoding="utf8")
-    print(target, len(rows), "recorded scenarios")
+    print(target, "interactive browser rehearsal")
 
 
 if __name__ == "__main__":

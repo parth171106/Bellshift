@@ -1,16 +1,21 @@
-export type Inputs = {startMin: number, cutoffMin: number, block: 'M1'|'M2'|'NONE'}
+import {browserPreview,parseLocal} from './offline'
+export type Lesson={section:string,period:number,subject:string,teacher:string,locked:boolean}
+export type Absence={teacher:string,startMin:number,endMin:number}
+export type Source={lessons:Lesson[],away:Absence[]}
+export type Inputs = {startMin: number, cutoffMin: number, block: 'M1'|'M2'|'NONE',lessons?:Lesson[],away?:Absence[]}
 export type Slot = {section:string, period:number, lessonId:string, subject:string,
-  teacher:string, room:string, startMin:number, endMin:number}
+  teacher:string, room:string, startMin:number, endMin:number, locked:boolean}
 export type Decision = {engine:string,role:string,decision:'Allow'|'Deny',verified:boolean,
   expectedVersion:number,currentVersion:number}
 export type Plan = {
   status:'OK'|'INFEASIBLE', reasonCodes:string[], deficitMin:number, periodMin:number|null,
   slots:Slot[], changes:{section:string,lessonId:string,fromPeriod:number,toPeriod:number}[],
   baselines:{compressedSlots:Slot[],compressedConflicts:string[],compressedMin:number|null,
-    shiftEndMin:number, overrunMin:number},
+    shiftEndMin:number, overrunMin:number,shiftConflicts:string[]},
+  attempts:{periodMin:number,checkedPairs:number,feasible:boolean}[],blockers:string[],
   stats:{checkedPairs:number,validPairs:number,movedCells:number,displacement:number,solveMs:number}
 }
-export type Preview = Plan & {authorization:{policy:string,cases:Decision[]}}
+export type Preview = Plan & {source:Source,authorization:{policy:string,cases:Decision[]}}
 export type Day = {version:number,publishedAt:string|null,receipt:Decision|null,local:boolean,
   storage:string, published:{input:Inputs,schedule:Plan}|null}
 export const initial:Inputs = {startMin:580,cutoffMin:810,block:'M1'}
@@ -24,7 +29,7 @@ export const homeURL=offlineDemo?location.pathname:'/'
 export const noticeURL = (v:number) => offlineDemo?homeURL+'?notice=1&v='+v:'/notice'+(v ? '?v='+v : '')
 export const last = (schedule:Plan) => schedule.slots[schedule.slots.length-1].endMin
 export class ApiError extends Error {
-  constructor(public status:number, public detail:{error:string,day?:Day,receipt?:Decision}) {super(detail.error)}
+  constructor(public status:number, public detail:{error:string,message?:string,day?:Day,receipt?:Decision}) {super(detail.message||detail.error)}
 }
 export async function request<T>(path:string, payload?:unknown, headers:Record<string,string>={}):Promise<T>{
   if(offlineDemo) return simulation(path,payload) as T
@@ -35,14 +40,15 @@ export async function request<T>(path:string, payload?:unknown, headers:Record<s
   if(!r.ok) throw new ApiError(r.status,data)
   return data
 }
-// Standalone HTML only. The networked product has no client-side publishing fallback.
+// Standalone rehearsal only. Live publishing always goes through the Python service.
 function simulation(path:string,payload:unknown){
-  const data=JSON.parse(document.getElementById('rehearsal')!.textContent!) as Record<string,Preview>
-  const lookup=(i:Inputs)=>data[[i.startMin,i.cutoffMin,i.block].join('-')]
-  const storageKey='bellshift.rehearsal.release'
+  const data=JSON.parse(document.getElementById('rehearsal')!.textContent!) as Preview
+  const lookup=(i:Inputs)=>browserPreview(i,data)
+  const storageKey='bellshift.rehearsal.phase2'
   const day:Day=JSON.parse(localStorage.getItem(storageKey)||'null')||
     {version:0,publishedAt:null,receipt:null,published:null,local:true,storage:'browser storage'}
   if(path==='day')return day
+  if(path==='import')return {lessons:parseLocal((payload as {csv:string}).csv)}
   if(path==='preview')return lookup(payload as Inputs)
   if(path==='local-session')return {editorKey:''}
   if(path==='publish'){

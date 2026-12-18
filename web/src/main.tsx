@@ -2,9 +2,10 @@ import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight, BusFront, CalendarDays, Check, CheckCircle2, ChevronDown, CircleAlert, Clock3, Copy,
  ExternalLink, FileText, LayoutGrid, LoaderCircle, MapPin, Printer, RefreshCw, RotateCcw,
-  Send, ShieldCheck, Snowflake, UserRound, WandSparkles, X, SlidersHorizontal} from 'lucide-react'
-import {ApiError,offlineDemo,homeURL,blocks,clock,datestr,initial,last,noticeURL,orderURL,publish,request,sections,
+  Send, ShieldCheck, Snowflake, UserRound, WandSparkles, X, SlidersHorizontal,FileSpreadsheet,LockKeyhole} from 'lucide-react'
+import {ApiError,offlineDemo,homeURL,blocks,clock,datestr,initial,last,noticeURL,orderURL,publish,request,
  type Day,type Inputs,type Preview} from './api'
+import {ImportSheet,RuleEditor} from './Rules'
 import {Campus} from './Campus'
 import {Schedule,type Mode} from './Schedule'
 import './style.css'
@@ -12,6 +13,7 @@ import './style.css'
 const family=offlineDemo?new URLSearchParams(location.search).has('notice'):location.pathname==='/notice'
 const queryVersion=Number(new URLSearchParams(location.search).get('v')||0)
 const equal=(a:Inputs,b?:Inputs)=>a.startMin===b?.startMin&&a.cutoffMin===b.cutoffMin&&a.block===b.block
+  &&JSON.stringify(a.lessons)===JSON.stringify(b.lessons)&&JSON.stringify(a.away??[])===JSON.stringify(b.away??[])
 
 function Top({version}:{version:number}){
   return <header><div className="wrap bar">
@@ -83,9 +85,10 @@ function Evidence({p,day,inputs,close}:{p:Preview,day:Day,inputs:Inputs,close:()
       <div><b>{stats.validPairs.toLocaleString('en-IN')}</b>Valid pairs</div>
       <div><b>{stats.solveMs.toFixed(1)} ms</b>Solver time</div>
     </div>
-    <p className="small">We try 40, 35 and 30 minutes in that order. For each class, five movable lessons give 120 arrangements. We filter out staff absences, reject shared teacher clashes, then minimise moved lessons and total period displacement. A separate checker validates the result.</p>
+    <p className="small">We try 40, 35 and 30 minutes in that order. Each class has up to 120 arrangements. We filter out staff absences, reject shared teacher clashes, then minimise moved lessons and total period displacement. {!offlineDemo&&'A separate checker validates the result.'}</p>
+    {p.attempts.map(a=><div key={a.periodMin} className="case"><span>{a.periodMin} minutes · {a.checkedPairs.toLocaleString('en-IN')} pairs</span><b>{a.feasible?'Selected':'No match'}</b></div>)}
     <h3><ShieldCheck/> AWS open source · Cedar</h3>
-    <p className="small">{offlineDemo?'Recorded policy tests for this preset. The HTML rehearsal only simulates publishing.': 'Policy tests run by the server for this preview. The real publish request is checked again before an atomic write to '+day.storage+'.'}</p>
+    <p className="small">{offlineDemo?'This rehearsal solves in your browser. Run the Python app to execute the Cedar policy and save a verified revision.': 'Policy tests run by the server for this preview. The real publish request is checked again before an atomic write to '+day.storage+'.'}</p>
     {authorization.cases.map((c,i)=><div className="case" key={i}><span>{['Coordinator · this preview','Family reader','Stale version','Unverified schedule'][i]}</span><b className={c.decision.toLowerCase()}>{c.decision}</b></div>)}
     <details><summary>Inspect the Cedar policy</summary><pre>{authorization.policy}</pre></details>
     {!offlineDemo&&<><button className="neutral" onClick={asReader} disabled={probe==='Checking…'}>Test a publish request as a reader</button>
@@ -98,7 +101,7 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
   const [inputs,setInputs]=useState(day.published?.input||initial)
   const [mode,setMode]=useState<Mode>(day.published?'Repaired':'Compressed')
   const [p,setPlan]=useState<Preview|null>(null),[failed,fail]=useState(false),[retry,setRetry]=useState(0)
-  const [panel,open]=useState<'review'|'sent'|'proof'|'stale'|'clock'|null>(null)
+  const [panel,open]=useState<'review'|'sent'|'proof'|'stale'|'clock'|'import'|'rules'|null>(null)
   const [busy,setBusy]=useState(false),[password,setPassword]=useState(''),[message,say]=useState('')
   const intent=useRef('')
   useEffect(()=>{
@@ -111,6 +114,9 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
     setInputs({...inputs,...patch});setMode('Compressed');setPlan(null);intent.current='';say('')
   }
   const published=equal(inputs,day.published?.input)
+  const names=[...new Set((p?.source.lessons||[]).map(r=>r.section))]
+  const apply=(patch:Partial<Inputs>)=>{update(patch);open(null)}
+  const staff=p?.source.away||[]
   const fixed=mode==='Repaired', possible=p?.status==='OK'
   const mainAction=()=>{
     if(!fixed){setMode('Repaired');return}
@@ -141,23 +147,31 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
       <Select Icon={BusFront} label="Latest dismissal" value={inputs.cutoffMin} change={v=>update({cutoffMin:+v})}>
         {Array.from(new Set([810,830,845,880,inputs.cutoffMin])).sort((a,b)=>a-b).map(n=><option value={n} key={n}>{clock(n)}</option>)}
       </Select>
-      <Select Icon={UserRound} label="Maths teacher away" value={inputs.block} change={v=>update({block:v as Inputs['block']})}>
+      {inputs.lessons?<button className="control staffEdit" disabled={!p} onClick={()=>open('rules')}><UserRound/><span className="field"><span>Teacher availability</span>
+        <b>{!staff.length?'All available':staff.length>1?staff.length+' absences':staff[0].teacher+' · '+clock(staff[0].startMin)+' – '+clock(staff[0].endMin)}</b>
+      </span><ChevronDown className="chevron"/></button>:<Select Icon={UserRound} label="Maths teacher away" value={inputs.block} change={v=>update({block:v as Inputs['block']})}>
         {Object.entries(blocks).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-      </Select>
+      </Select>}
       <button className="primary mainAction" disabled={!possible||busy} onClick={mainAction}>
         {!p?<><LoaderCircle className="spin"/>Checking</>:!possible?<><CircleAlert/>Cannot publish</>:!fixed?<><WandSparkles/>Repair timetable</>:
          published?<><CheckCircle2/>View publication</>:<><Send/>Review &amp; publish</>}
       </button>
     </section>
-    {p?<Schedule plan={p} mode={mode} inputs={inputs} onMode={setMode} onExtend={()=>update({cutoffMin:Math.max(830,inputs.startMin+230)})}/>:
+    <div className="tools">
+      <button className="link" disabled={!p} onClick={()=>open('import')}><FileSpreadsheet/>Import CSV</button>
+      <button className="link" disabled={!p} onClick={()=>open('rules')}><LockKeyhole/>Availability &amp; locks</button>
+      <button className="link" onClick={()=>open('clock')}><SlidersHorizontal/>Custom times</button>
+      <button className="link" onClick={()=>update({...initial,lessons:undefined,away:undefined})}><RotateCcw/>Restore sample</button>
+    </div>
+    {p?<Schedule plan={p} onRules={()=>open('rules')} mode={mode} inputs={inputs} onMode={setMode} onExtend={()=>update({cutoffMin:Math.max(830,inputs.startMin+230)})}/>:
       <div className="card waiting" role="status">{failed?<>Could not load the preview.<button className="neutral" onClick={()=>setRetry(retry+1)}>Retry</button></>:<><LoaderCircle className="spin"/> Checking the school day…</>}</div>}
     <div className="below">
       <button className="link" disabled={!p} onClick={()=>open('proof')}><ShieldCheck/>Cedar policy &amp; solver details</button>
-      {!offlineDemo&&<button className="link" onClick={()=>open('clock')}><SlidersHorizontal/>Custom times</button>}
-      <span>{day.version?'Published v'+day.version:'No notice published'} · {offlineDemo?'Recorded results':day.local?'Local demo':day.storage}</span>
-      <button className="link" onClick={()=>update(initial)}><RotateCcw/>Reset inputs</button>
+      <span>{day.version?'Published v'+day.version:'No notice published'} · {offlineDemo?'Browser rehearsal':day.local?'Local demo':day.storage}</span>
     </div>
     <footer>Sample school · The Lucknow order sets a start after 09:30. Lesson lengths and staff availability are illustrative.</footer>
+    {panel==='import'&&p&&<Modal title="Import a timetable" close={close}><ImportSheet source={p.source} apply={apply} cancel={close}/></Modal>}
+    {panel==='rules'&&p&&<Modal title="Availability & locks" close={close}><RuleEditor source={p.source} apply={apply} cancel={close}/></Modal>}
     {panel==='clock'&&<Modal title="Set exact school times" close={close}>
       <p className="small">The order requires a first bell after 09:30. Adjust the day to fit a bus route or a staff meeting.</p>
       <form className="custom" onSubmit={e=>{
@@ -172,10 +186,11 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
       </form></Modal>}
     {panel==='proof' && p&&<Evidence p={p} day={day} inputs={inputs} close={close}/>}
     {panel==='review' && p&&<Modal title="Review family notice" close={close}>
-      <p className="small">{datestr} · 9A &amp; 9B · Version {day.version+1}</p>
+      <p className="small">{datestr} · {names.join(' & ')} · Version {day.version+1}</p>
+      {inputs.lessons&&<p className="fine">The saved demo includes subject labels, staff codes and availability. Use fictional details only.</p>}
       <div className="metrics"><div><b>{clock(inputs.startMin)}</b>First bell</div><div><b>{clock(last(p))}</b>Dismissal</div><div><b>{p.periodMin} min</b>Each period</div></div>
       <p className="small">{p.changes.length} lessons moved. Each class keeps seven lessons, a 20-minute break and {7*p.periodMin!} teaching minutes ({280-7*p.periodMin!} fewer than usual).</p>
-      <div className="callout success"><ShieldCheck/><div><b>Schedule verified</b><p>{offlineDemo?'Simulated save in your browser. Use the Python app for live Cedar checks.':day.local?'Cedar will check the revision. '+'This demo saves on this computer only.':'Cedar checks your role before replacing the public demo notice.'}</p></div></div>
+      <div className="callout success"><ShieldCheck/><div><b>{offlineDemo?'Rehearsal draft':'Schedule verified'}</b><p>{offlineDemo?'Simulated save in your browser. Use the Python app for live Cedar checks.':day.local?'Cedar will check the revision. '+'This demo saves on this computer only.':'Cedar checks your role before replacing the public demo notice.'}</p></div></div>
       {!day.local&&<label className="secret">Coordinator key<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="off"/></label>}
       {message&&<p role="alert" className="red">{message}</p>}
       <div className="actions"><button disabled={busy} className="neutral" onClick={close}>Cancel</button>
@@ -189,17 +204,19 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
     {panel==='stale'&&<Modal title="A newer notice exists" close={close}>
       <div className="callout warning"><CircleAlert/><div><b>Update blocked · v{day.version} is live</b>
         <p>Your draft was not published. The current day starts at {clock(day.published!.input.startMin)} and ends at {clock(last(day.published!.schedule))}.</p></div></div>
-      <div className="actions"><button className="neutral" onClick={()=>{update(day.published!.input);setMode('Repaired');close()}}>Load latest</button>
+      <div className="actions"><button className="neutral" onClick={()=>{update({lessons:undefined,away:undefined,...day.published!.input});setMode('Repaired');close()}}>Load latest</button>
         <button className="primary" onClick={()=>{close();setMode('Compressed')}}>Review my draft</button></div>
     </Modal>}
   </main>
 }
 
-const hindiNames:Record<string,string>={Maths:'गणित',Art:'कला',English:'अंग्रेज़ी',Hindi:'हिन्दी',History:'इतिहास',Lab:'प्रयोगशाला',Geography:'भूगोल',PE:'शारीरिक शिक्षा'}
+const hindiNames:Record<string,string>={Physics:'भौतिकी',Civics:'नागरिक शास्त्र',Biology:'जीवविज्ञान',Science:'विज्ञान',Chemistry:'रसायन विज्ञान',Maths:'गणित',Art:'कला',English:'अंग्रेज़ी',Hindi:'हिन्दी',History:'इतिहास',Lab:'प्रयोगशाला',Geography:'भूगोल',PE:'शारीरिक शिक्षा'}
 function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}){
-  const [section,choose]=useState('9A')
+  const [selected,choose]=useState('')
   const [hi,hindi]=useState(false)
   const plan=day.published?.schedule
+  const sections=[...new Set((plan?.slots??[]).map(r=>r.section))]
+  const section=sections.includes(selected)?selected:sections[0]
   const rows=plan?.slots.filter(r=>r.section===section)
   return <main className="wrap family">
     <div className="card paper" lang={hi?'hi':'en'}>
@@ -215,7 +232,7 @@ function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}
         <div className="line"><h3>{hi?'कक्षा':'Class'} {section}</h3><div className="switch">{sections.map(s=><button key={s} className={section===s?'active':''} aria-pressed={section===s} onClick={()=>choose(s)}>{s}</button>)}</div></div>
         {rows.map((r,i)=><div key={r.lessonId}>
           {i===3&&<div className="notice-row recess"><span>{hi?'अवकाश':'Break'}</span><span>{clock(r.startMin-20)} – {clock(r.startMin)}</span></div>}
-          <div className="notice-row"><span><small>{r.period}</small>{hi?hindiNames[r.subject]:r.subject}</span><span>{clock(r.startMin)} – {clock(r.endMin)}</span></div>
+          <div className="notice-row"><span><small>{r.period}</small>{hi&&Object.hasOwn(hindiNames,r.subject)?hindiNames[r.subject]:r.subject}</span><span>{clock(r.startMin)} – {clock(r.endMin)}</span></div>
         </div>)}
         <p className="fine">{hi?'संस्करण':'Version'} {day.version} · {hi?'प्रकाशित':'Published'} {new Date(day.publishedAt!).toLocaleString(hi?'hi-IN':'en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST · {hi?'काल्पनिक विद्यालय':'Synthetic school data'}</p>
         <div className="actions"><CopyLink version={day.version}/><button className="primary" onClick={()=>window.print()}><Printer/>{hi?'प्रिंट / PDF':'Print / PDF'}</button></div>
@@ -242,7 +259,7 @@ function App(){
     window.addEventListener('focus',refresh)
     return ()=>{clearInterval(id);window.removeEventListener('focus',refresh)}
   },[])
-  return <><Top version={day?.version||0}/>{offlineDemo&&<div className="previewNote">Rehearsal · Precomputed schedules and policy results. Publishing is simulated.</div>}
+  return <><Top version={day?.version||0}/>{offlineDemo&&<div className="previewNote">Interactive rehearsal · Schedules solve in your browser. Publishing is simulated. Run Python for live Cedar checks.</div>}
     {!day?<main className="wrap waiting">{offline?<>Cannot reach the school server.<button className="neutral" onClick={refresh}>Try again</button></>:<LoaderCircle className="spin"/>}</main>:
     family?<Notice day={day} refresh={refresh} offline={offline}/>:<Planner day={day} onDay={setDay}/>}</>
 }
