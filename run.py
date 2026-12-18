@@ -16,12 +16,9 @@ from backend.service import Service, digest
 from backend.store import SQLiteStore
 
 
-def serve():
-    port = int(os.environ.get("BELLSHIFT_PORT", 8741))
+def make_handler(service, token, port):
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     origins = {"http://" + host for host in hosts}
-    token = secrets.token_urlsafe(32)
-    service = Service(SQLiteStore(LOCAL / f"school-{port}.sqlite"), digest(token), local=True)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -46,8 +43,18 @@ def serve():
 
         do_GET = do_POST = handle_request
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as httpd:
+    return Handler
+
+
+def serve():
+    port = int(os.environ.get("BELLSHIFT_PORT", 8741))
+    token = secrets.token_urlsafe(32)
+    service = Service(SQLiteStore(LOCAL / f"school-{port}.sqlite"), digest(token), local=True)
+    with ThreadingHTTPServer(("127.0.0.1", port), make_handler(service, token, port)) as httpd:
         print(f"BellShift | Cedar + SQLite | http://127.0.0.1:{port}", flush=True)
+        if "--open" in sys.argv:
+            import webbrowser
+            webbrowser.open(f"http://127.0.0.1:{port}/")
         httpd.serve_forever()
 
 

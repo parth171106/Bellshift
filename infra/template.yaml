@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: BellShift synthetic demo with a public read path and Cedar-authorized writes
+Parameters:
+  EditorDigest:
+    Type: String
+    NoEcho: true
+    AllowedPattern: '[a-f0-9]{64}'
+Resources:
+  Days:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+  Planner:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: backend.lambda_app.handler
+      Architectures: [x86_64]
+      CodeUri: ../.local/lambda/
+      Timeout: 12
+      MemorySize: 512
+      Environment:
+        Variables:
+          DAYS_TABLE: !Ref Days
+          EDITOR_SHA256: !Ref EditorDigest
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:PutItem']
+              Resource: !GetAtt Days.Arn
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Join ['', ['/aws/lambda/', !Ref Planner]]
+      RetentionInDays: 7
+  PublicURL:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt Planner.Arn
+  AllowURL:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Planner
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+  AllowViaURL:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Planner
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+Outputs:
+  URL:
+    Value: !GetAtt PublicURL.FunctionUrl
