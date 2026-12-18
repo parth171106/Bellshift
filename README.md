@@ -23,6 +23,17 @@ Open [the planner](http://127.0.0.1:8741/) and [the family notice](http://127.0.
 
 To edit the UI, run the Python service on its default port and run `npm run dev` in web in another terminal. Vite proxies the API. Rebuild before using the Python-served UI again.
 
+## Import a different school day
+
+Open **Import CSV**. Download or try [the sample](examples/greenfield.csv). Import replaces the unsaved draft and clears prior staff absences. Only use fictional subjects and anonymous staff codes. Saved inputs and staff windows are visible through the demo API.
+
+* The UTF-8 file takes up to 3,000 bytes and has five columns in the order `section,period,subject,teacher,locked`.
+* Provide two distinct classes with periods 1–7 in each. Use 1–6 alphanumeric characters for a class and 1–8 for staff codes, starting the staff code with a letter. Reuse a code wherever one person teaches multiple lessons.
+* Give subjects short English names, up to 20 characters. Use `Lab` for the shared lab. Each class needs two consecutive locked lab periods excluding the 3–4 break boundary. The shared room cannot be occupied by both classes at once. Locked values are true, false, 1 or 0.
+* Open **Availability & locks**. For the sample choose staff Q from 09:50 to 10:10. Each window is half-open. The same teacher can have multiple windows, up to six windows across the day. A lock fixes the original period number while the bell times can change.
+* Apply and repair. 8A Physics trades with Art. Now lock 8A Art and repair. Physics moves to period 7 instead. Period 6 would send Hindi into the other class's Hindi slot. Lock Physics in period 1 and the solver refuses to publish. Use **Restore sample** to return to the original school.
+* The comparison displays the effect of a pure shift, shortening alone and optimised repair. The clash column counts affected lessons, so a double booking can count two. The finish limit is marked by a vertical line. Hatched time is an overrun.
+
 ## A two-minute trial
 
 1. Start on **Compressed**. At 09:40, the 9A Maths teacher is unavailable from 09:50 until 10:10. Switching to the original view shows why retaining 40-minute periods would push the finish to 14:40.
@@ -47,7 +58,7 @@ flowchart TD
     I --> J["Bilingual family notice"]
 ```
 
-The program tries equal periods of 40, 35, then 30 minutes with a 20-minute break after period 3. Each class has five movable lessons. The shared lab occupies fixed periods 4–5 for 9A and 6–7 for 9B. A lesson ending exactly as a teacher becomes unavailable does not overlap the absence.
+The program tries equal periods of 40, 35, then 30 minutes with a 20-minute break after period 3. Each default class has five movable lessons. The shared lab occupies fixed periods 4–5 for 9A and 6–7 for 9B. A lesson ending exactly as a teacher becomes unavailable does not overlap the absence.
 
 There are at most 5! × 5! = 14,400 candidate pairs per duration. Filtering each class before joining leaves 9,216 pairs in the default case. Of those, 6,064 meet the shared-resource constraints. The solver minimises the number of changed cells, then absolute period displacement, then lesson IDs in row order. One move cannot permute a row. A two-cell fix is therefore optimal for this example. The independent checker reconstructs times, subjects, rooms and teachers from the fixture. A separate brute-force test verifies the complete ranking for all 36 presets.
 
@@ -59,21 +70,25 @@ The [Winter Hacks brief](https://www.wemakedevs.org/aws/winter) lists [Cedar](ht
 
 [The policy](backend/publish.cedar) requires a coordinator, a verified solution and matching versions. The server derives the role and independently solves every new authorised intent. The database then checks the version atomically to handle a race after authorisation. A retry of the latest accepted request with the same UUID and body returns its original revision. An older revision cannot overwrite a newer one.
 
-Run **Show_Cedar.cmd** on Windows or use the commands below. The proof uses a temporary database and the actual service. A recorded HTML rehearsal is separate. It contains precomputed outcomes and browser-only simulated saves, so use the live application and proof in a judging video.
+Run **Show_Cedar.cmd** on Windows or use the commands below. The proof uses a temporary database and the actual service. The standalone HTML rehearsal uses a separate browser solver. It simulates revision saves in browser storage and shows the policy text without running Cedar. Use the live Python app and proof in a judging video.
 
 ```sh
 python tools/proof.py
 python -m unittest discover -s tests -v
+python tools/check_parity.py
 ```
 
-Tests cover schedule corruption, minimality, all presets, minute-level boundaries, two simultaneous writers, stale writes, retries, missing credentials, HTTP wire parsing, static assets, Lambda events and a fake DynamoDB table. Run the frontend build first to include the asset test. See [the optional deployment notes](infra/README.md) for the separate cloud path.
+The parity command requires web dependencies. It checks 100 scenarios in both implementations and renders 300 React timetable views without launching a browser. Generate a standalone file with `python tools/rehearsal.py BellShift_Phase2_Preview.html` after building the web app.
+
+Tests cover CSV validation, multiple staff windows, fixed lessons, schedule corruption, minimality, all presets, minute-level boundaries, two simultaneous writers, stale writes, retries, missing credentials, HTTP wire parsing, static assets, Lambda events and a fake DynamoDB table. Run the frontend build first to include the asset test. See [the optional deployment notes](infra/README.md) for the separate cloud path.
 
 ## API
 
 | Route | Payload and behaviour |
 | --- | --- |
 | GET /api/day | Latest version, timestamp, publication and policy receipt. Starts at revision 0. |
-| POST /api/preview | JSON object with startMin, cutoffMin and block. Returns slots, changes, baseline conflicts, measured search statistics and policy examples. |
+| POST /api/import | Accepts a JSON object with one csv string. Returns 14 validated lesson records or an actionable 400 response. No state is changed. |
+| POST /api/preview | JSON object with startMin, cutoffMin and block. Use block NONE and supply lessons and an away array of teacher, startMin and endMin objects for custom rules. Returns slots, changes, baseline conflicts, measured search statistics and policy examples. |
 | POST /api/publish | JSON object with input, expectedVersion and a lowercase canonical UUID requestId. Requires X-Editor-Key. Server recomputes slots. |
 | GET /api/local-session | Loopback demo only. A same-origin request with X-BellShift set to coordinator receives the ephemeral editor token. This route does not exist in Lambda. |
 
@@ -81,6 +96,6 @@ Times are integer minutes after midnight IST. Live input accepts 09:31–10:30 f
 
 ## Boundaries and credits
 
-The local server is a trusted single-computer demo. Anyone at that machine can use the coordinator screen. The reader test sends no key. It is an authorisation demonstration, not identity verification for schools. The public family route uses synthetic data only. A saved PDF cannot update itself. The live notice refreshes on focus, every 15 seconds while visible, or on demand. The application cannot determine whether a government order still applies.
+The local server is a trusted single-computer demo. Anyone at that machine can use the coordinator screen. The reader test sends no key. It is an authorisation demonstration, not identity verification for schools. The family screen supports two dynamic class labels. Common subject names are translated to Hindi and new labels fall back to the original English. The public demo is intended for synthetic data only. A saved PDF cannot update itself. The live notice refreshes on focus, every 15 seconds while visible, or on demand. The application cannot determine whether a government order still applies.
 
 ChatGPT and OpenAI Codex assisted with research, design, code generation, debugging, testing and documentation. There is no runtime LLM or automated legal interpretation. React, React DOM, Scheduler, Lucide and Geist notices are included in [licenses](licenses/). Vite and TypeScript are build tools. Cedar and cedarpy use Apache 2.0. The district source is linked for context. The campus illustration and timetable fixture were made for this project.

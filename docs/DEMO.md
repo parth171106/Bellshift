@@ -1,6 +1,6 @@
 # BellShift recording plan
 
-Aim for 2 minutes 20 seconds. Use the real Python app. Have the server terminal and two planner tabs ready. Run Show_Cedar.cmd for a separate live proof if a browser window is hard to film. Use full-screen mode, hide bookmarks, silence notifications and keep credentials out of the frame. On a previously used computer, set BELLSHIFT_PORT to another unused port before opening the launcher for a clean school. New ports have their own database.
+Aim for 2 minutes 40 seconds including the optional import demonstration. Use the real Python app. Have the server terminal and two planner tabs ready. Run Show_Cedar.cmd for a separate live proof if a browser window is hard to film. Use full-screen mode, hide bookmarks, silence notifications and keep credentials out of the frame. On a previously used computer, set BELLSHIFT_PORT to another unused port before opening the launcher for a clean school. New ports have their own database.
 
 | Time | On screen | Voiceover |
 | --- | --- | --- |
@@ -12,15 +12,19 @@ Aim for 2 minutes 20 seconds. Use the real Python app. Have the server terminal 
 | 1:37–1:58 | In tab B still at v0, change the teacher window, repair and submit the draft. Show the stale message. Optional cut to the proof terminal with 403, 422, 200 and 409. | “This tab still has the old revision. Its change is blocked. Even if two valid requests arrive at once, the database accepts only one write at that version. I tested that race with simultaneous workers.” |
 | 1:58–2:20 | Show the v1 family notice. Switch 9A to 9B, then Hindi. End on first bell and dismissal. | “Families see the latest approved times in English or Hindi. The school can print the notice as a PDF. This is a two-class prototype running locally. The next step is to try it with a real coordinator. When winter changes the first bell, families should still know exactly when school ends.” |
 
+### A 20-second proof of flexibility
+
+After the family view, cut to **Import CSV → Try sample 8A / 8B → Load timetable**. Open **Availability & locks**. Add a window for Q from 09:50 to 10:10 and pin Art in 8A period 3. Apply, repair and point to Physics moving from 1 to 7. This is a different school input. The second class already has Hindi at period 1, so period 6 cannot supply a two-cell swap. End on the comparison panel. If this is too long, use a prepared second tab and show the lock change.
+
 Only narrate behaviours visible in the recording. If a network or screen capture fails, shorten the story. Do not use recorded HTML outcomes as the live AWS segment. Do not claim field adoption, school-wide scale or AWS cloud deployment.
 
 ## Paste-ready project description
 
 BellShift repairs a school's timetable after a winter late-start order. A 17 December Lucknow order inspired the scenario. In a fictional two-class example, shifting every lesson would miss dismissal by 70 minutes. Shortening lessons alone creates a shared Maths teacher conflict.
 
-The coordinator compares the original, compressed and repaired day. An exact search chooses the longest workable periods and minimises moves. A separate checker validates staff, rooms, lessons and fixed lab blocks. The sample needs only a Maths and Art swap. It preserves all 14 lessons while making the loss of teaching minutes explicit. An impossible day is blocked.
+A coordinator can import an anonymous two-class CSV, add teacher absences, lock periods and compare the shifted, shortened and repaired plans. An exact search chooses the longest workable periods and minimises moves. A separate checker validates staff, rooms, lessons and fixed lab blocks. The sample needs only a Maths and Art swap. It preserves all 14 lessons while making the loss of teaching minutes explicit. An impossible day is blocked.
 
-I used AWS open-source Cedar through cedarpy to authorise publication. The server verifies each proposed schedule, and a conditional SQLite write prevents competing updates from overwriting one another. Families get one versioned, printable English or Hindi notice. The demo runs locally on synthetic data.
+I used AWS open-source Cedar through cedarpy to authorise publication. The server verifies each proposed schedule, and a conditional SQLite write prevents competing updates from overwriting one another. Families get one versioned, printable English or Hindi notice. The demo runs locally on synthetic data. A separate TypeScript rehearsal solver matched the Python implementation on 100 test cases.
 
 ## AI and source disclosure
 
