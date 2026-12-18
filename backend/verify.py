@@ -1,30 +1,29 @@
 """Independent postcondition checks. No solver imports or cached candidates."""
-from .school import BLOCKS, LENGTHS, ORIGINAL, SECTIONS, STAFF, validate
+from .school import LENGTHS, validate
 
 
 def verify(params, result):
-    validate(params)
+    groups, away = validate(params)
     duration = result["periodMin"]
     if result["status"] != "OK" or duration not in LENGTHS or len(result["slots"]) != 14:
         return False
-    unavailable = BLOCKS[params["block"]]
-    by_id = {section + "-" + str(i): (section, i, subject)
-             for section in SECTIONS for i, subject in enumerate(ORIGINAL[section], 1)}
+    by_id = {s + "-" + str(row["period"]): row for s, items in groups.items() for row in items}
     cells, staff, rooms = set(), set(), set()
     expected_changes = []
     for row in result["slots"]:
         key = row["lessonId"]
         if key not in by_id:
             return False
-        section, old, subject = by_id.pop(key)
+        original = by_id.pop(key)
+        section, old, subject = original["section"], original["period"], original["subject"]
         period = row["period"]
         if type(period) is not int or not 1 <= period <= 7:
             return False
         if section != row["section"] or row["subject"] != subject:
             return False
-        if subject == "Lab" and old != period:
+        if row["locked"] != original["locked"] or (original["locked"] and old != period):
             return False
-        teacher, room = STAFF[subject], "Lab" if subject == "Lab" else section
+        teacher, room = original["teacher"], "Lab" if subject == "Lab" else section
         if row["teacher"] != teacher or row["room"] != room:
             return False
         start = params["startMin"] + (period - 1) * duration + (20 if period >= 4 else 0)
@@ -33,7 +32,7 @@ def verify(params, result):
             return False
         if start <= 570 or end > params["cutoffMin"]:
             return False
-        if teacher == "M" and unavailable and max(start, unavailable[0]) < min(end, unavailable[1]):
+        if any(w["teacher"] == teacher and max(start,w["startMin"]) < min(end,w["endMin"]) for w in away):
             return False
         for occupied, item in ((cells, section), (staff, teacher), (rooms, room)):
             if (item, period) in occupied:

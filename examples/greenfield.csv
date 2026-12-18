@@ -1,0 +1,15 @@
+section,period,subject,teacher,locked
+8A,1,Physics,Q,false
+8A,2,English,E,false
+8A,3,Art,A,false
+8A,4,Lab,L,true
+8A,5,Lab,L,true
+8A,6,Hindi,H,false
+8A,7,PE,P,false
+8B,1,Hindi,H,false
+8B,2,Physics,Q,false
+8B,3,Civics,T,false
+8B,4,Geography,G,false
+8B,5,Art,A,false
+8B,6,Lab,L,true
+8B,7,Lab,L,true

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from .auth import audit, check
-from .school import validate
+from .school import parse_csv, validate
 from .solver import solve
 
 
@@ -28,9 +28,17 @@ class Service:
     def handle(self, route, body=None, key=""):
         if route == "GET /api/day":
             return 200, self.public(self.store.read())
+        if route == "POST /api/import":
+            if type(body) is not dict or set(body) != {"csv"}:
+                raise ValueError("Expected one CSV.")
+            try:
+                return 200, dict(lessons=parse_csv(body["csv"]))
+            except ValueError as exc:
+                return 400, dict(error="INVALID_CSV", message=str(exc))
         if route == "POST /api/preview":
-            validate(body)
+            groups, windows = validate(body)
             result = solve(body)
+            result["source"] = dict(lessons=[r for rows in groups.values() for r in rows], away=windows)
             result["authorization"] = audit(result["status"] == "OK", self.store.read()["version"])
             return 200, result
         if route != "POST /api/publish":
@@ -71,7 +79,7 @@ class Service:
             return 403, dict(error="POLICY_DENIED", receipt=receipt)
         row = dict(version=expected + 1,
                    publishedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                   published=dict(input=params, schedule=schedule), rulesVersion=1,
+                   published=dict(input=params, schedule=schedule), rulesVersion=2,
                    lastRequestId=req, lastHash=intent, receipt=receipt)
         if self.store.replace(expected, row):
             return 200, self.public(row)
