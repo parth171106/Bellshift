@@ -17,7 +17,7 @@ DEFAULT = {"startMin": 580, "cutoffMin": 810, "block": "M1"}
 def validate(params):
     if type(params) is not dict or params.keys() != DEFAULT.keys():
         raise ValueError("Expected startMin, cutoffMin and block")
-    if (type(params["startMin"]) is not int or params["startMin"] not in STARTS
-            or type(params["cutoffMin"]) is not int or params["cutoffMin"] not in CUTOFFS
+    if (type(params["startMin"]) is not int or not 570 < params["startMin"] <= 630
+            or type(params["cutoffMin"]) is not int or not 780 <= params["cutoffMin"] <= 930
             or type(params["block"]) is not str or params["block"] not in BLOCKS):
         raise ValueError("Invalid school constraints")
