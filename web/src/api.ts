@@ -39,7 +39,7 @@ export async function request<T>(path:string, payload?:unknown, headers:Record<s
 function simulation(path:string,payload:unknown){
   const data=JSON.parse(document.getElementById('rehearsal')!.textContent!) as Record<string,Preview>
   const lookup=(i:Inputs)=>data[[i.startMin,i.cutoffMin,i.block].join('-')]
-  const storageKey='bellshift.rehearsal.v2'
+  const storageKey='bellshift.rehearsal.release'
   const day:Day=JSON.parse(localStorage.getItem(storageKey)||'null')||
     {version:0,publishedAt:null,receipt:null,published:null,local:true,storage:'browser storage'}
   if(path==='day')return day

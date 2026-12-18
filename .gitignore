@@ -12,3 +12,5 @@ __pycache__/
 *.log
 *.zip
 backend/static/
+packages/
+*.bundle

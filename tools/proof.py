@@ -18,7 +18,7 @@ def main():
     with TemporaryDirectory() as folder:
         editor = secrets.token_urlsafe(32)
         app = Service(SQLiteStore(Path(folder) / "proof.sqlite"), digest(editor), local=True)
-        print("BELL SHIFT  /  live local proof  /  Cedar + SQLite")
+        print("BellShift  /  live local proof  /  Cedar + SQLite")
         print(POLICY_TEXT)
         status, plan = app.handle("POST /api/preview", DEFAULT)
         stats = plan["stats"]

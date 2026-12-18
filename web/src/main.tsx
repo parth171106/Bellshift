@@ -208,6 +208,7 @@ function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}
       <div className="line"><h1>{hi?'अभिभावक सूचना':'Family notice'}</h1><button className="link lang" onClick={()=>hindi(!hi)}>{hi?'English':'हिन्दी'}</button></div>
       <p className="small">{hi?'शुक्रवार, 18 दिसंबर 2026 · लखनऊ · भारतीय समय':datestr+' · Lucknow · IST'}</p>
       {offline&&<div className="callout warning" role="alert">{hi?'कनेक्शन नहीं है। यह सूचना पुरानी हो सकती है।':'Offline. The saved notice may be out of date.'}</div>}
+      {queryVersion>day.version&&<div className="callout warning" role="alert">{hi?'लिंक का संस्करण उपलब्ध नहीं है। विद्यालय से समय की पुष्टि करें।':'The linked version is unavailable. Confirm the times with the school.'}</div>}
       {queryVersion>0&&day.version>queryVersion&&<div className="callout caution" role="status">{hi?'पुरानी सूचना बदल गई है। नवीनतम संस्करण '+day.version+' दिखाया गया है।':'Version '+queryVersion+' has been replaced. Showing the latest notice, v'+day.version+'.'}</div>}
       {!rows||!plan?<div className="empty"><FileText/><h2>{hi?'अभी कोई सूचना नहीं है':'No notice published yet'}</h2><p>{hi?'स्वीकृति के बाद नया समय यहाँ दिखेगा।':"The school's revised times will appear here after approval."}</p></div>:<>
         <div className="metrics"><div><b>{clock(rows[0].startMin)}</b>{hi?'पहली घंटी':'First bell'}</div><div><b>{clock(rows[6].endMin)}</b>{hi?'छुट्टी':'Dismissal'}</div><div><b>{plan.periodMin} {hi?'मिनट':'min'}</b>{hi?'प्रति पीरियड':'Lessons'}</div></div>

@@ -1,0 +1,86 @@
+# BellShift
+
+**A later first bell, with the fewest lessons moved.** BellShift repairs a winter school timetable when an early start becomes impractical. A coordinator can check the change, see who would be double-booked, and issue one revision for both classes. Families can print it in English or Hindi.
+
+A [Lucknow district order dated 17 December 2026](https://cdn.s3waas.gov.in/s3310dcbbf4cce62f762a2aaa148d556bd/uploads/2026/12/17975081113696.pdf) motivates the start after 09:30. We use a fictional school on Friday, 18 December. Its original timetable, staff absences, lab restrictions, dismissal times and lesson-length rules are illustrative. This prototype has no pupil records, school endorsement, attendance record or field-impact data.
+
+## Run the local app
+
+The quickest route on Windows is **Start_BellShift.cmd**. It starts a loopback server and opens the planner. Keep its terminal open while using the app. Close with Ctrl+C. The release archive includes built browser assets and a digest-checked CPython 3.13 Windows x64 wheel for a network-free installation. The source checkout requires Node and npm for its first UI build and access to PyPI for the Python dependency.
+
+For a clean checkout use Python 3.12 or 3.13 with pip, Node 22 and npm.
+
+```sh
+python tools/setup_local.py
+cd web
+npm install
+npm run build
+cd ..
+python -u run.py
+```
+
+Open [the planner](http://127.0.0.1:8741/) and [the family notice](http://127.0.0.1:8741/notice) on this computer. The SQLite file lives under the ignored .local folder. Set BELLSHIFT_PORT to an unused port for a separate, empty rehearsal school. A local link works on that computer only. Use Print / PDF to take a copy elsewhere. No messages are sent.
+
+To edit the UI, run the Python service on its default port and run `npm run dev` in web in another terminal. Vite proxies the API. Rebuild before using the Python-served UI again.
+
+## A two-minute trial
+
+1. Start on **Compressed**. At 09:40, the 9A Maths teacher is unavailable from 09:50 until 10:10. Switching to the original view shows why retaining 40-minute periods would push the finish to 14:40.
+2. Press **Repair timetable**. Art moves to period 1, Maths moves to period 3. The same teacher is already teaching 9B in period 2. All four lab periods stay put. The day ends at 13:30. Each section gives up 70 instructional minutes.
+3. Open **Cedar policy & solver details** and test a reader publish. The server returns HTTP 403. Inspect the policy. Close the dialog and review the schedule.
+4. Open a second planner tab before publishing. In the first tab select **Review & publish**, then **Publish notice**. Open the notice and switch class or language. Try to publish a different draft from the older tab. The server should return HTTP 409 and offer a fresh review.
+5. Change the first bell to 10:00 with a 13:30 limit. There are 210 minutes for a 230-minute minimum. The action is blocked. Dismissal at 13:50 restores feasibility. Try custom times in the live app.
+
+## Engineering
+
+```mermaid
+flowchart TD
+    A["Coordinator"] --> B["Preview or publish"]
+    B --> C["Exact search"]
+    C --> D["Independent verifier"]
+    D --> E{"Cedar permits publish?"}
+    D --> F["Preview and trade-offs"]
+    E -->|No| G["Explain rejection"]
+    E -->|Yes| H{"Atomic version check"}
+    H -->|Conflict| G
+    H -->|Success| I["Single day snapshot"]
+    I --> J["Bilingual family notice"]
+```
+
+The program tries equal periods of 40, 35, then 30 minutes with a 20-minute break after period 3. Each class has five movable lessons. The shared lab occupies fixed periods 4–5 for 9A and 6–7 for 9B. A lesson ending exactly as a teacher becomes unavailable does not overlap the absence.
+
+There are at most 5! × 5! = 14,400 candidate pairs per duration. Filtering each class before joining leaves 9,216 pairs in the default case. Of those, 6,064 meet the shared-resource constraints. The solver minimises the number of changed cells, then absolute period displacement, then lesson IDs in row order. One move cannot permute a row. A two-cell fix is therefore optimal for this example. The independent checker reconstructs times, subjects, rooms and teachers from the fixture. A separate brute-force test verifies the complete ranking for all 36 presets.
+
+Runtime grows factorially with movable lessons and exponentially across extra sections. This exact solver is deliberately limited to the two-section case. A district-wide system would need a different model, school-specific data and authenticated identities.
+
+## AWS integration
+
+The [Winter Hacks brief](https://www.wemakedevs.org/aws/winter) lists [Cedar](https://github.com/cedar-policy/cedar) as an AWS open-source option. The app calls the real Cedar engine through [cedarpy 4.12.2](https://pypi.org/project/cedarpy/4.12.2/). The Windows wheel includes cedar-policy 4.12.0. The local path uses no AWS cloud account.
+
+[The policy](backend/publish.cedar) requires a coordinator, a verified solution and matching versions. The server derives the role and independently solves every new authorised intent. The database then checks the version atomically to handle a race after authorisation. A retry of the latest accepted request with the same UUID and body returns its original revision. An older revision cannot overwrite a newer one.
+
+Run **Show_Cedar.cmd** on Windows or use the commands below. The proof uses a temporary database and the actual service. A recorded HTML rehearsal is separate. It contains precomputed outcomes and browser-only simulated saves, so use the live application and proof in a judging video.
+
+```sh
+python tools/proof.py
+python -m unittest discover -s tests -v
+```
+
+Tests cover schedule corruption, minimality, all presets, minute-level boundaries, two simultaneous writers, stale writes, retries, missing credentials, HTTP wire parsing, static assets, Lambda events and a fake DynamoDB table. Run the frontend build first to include the asset test. See [the optional deployment notes](infra/README.md) for the separate cloud path.
+
+## API
+
+| Route | Payload and behaviour |
+| --- | --- |
+| GET /api/day | Latest version, timestamp, publication and policy receipt. Starts at revision 0. |
+| POST /api/preview | JSON object with startMin, cutoffMin and block. Returns slots, changes, baseline conflicts, measured search statistics and policy examples. |
+| POST /api/publish | JSON object with input, expectedVersion and a lowercase canonical UUID requestId. Requires X-Editor-Key. Server recomputes slots. |
+| GET /api/local-session | Loopback demo only. A same-origin request with X-BellShift set to coordinator receives the ephemeral editor token. This route does not exist in Lambda. |
+
+Times are integer minutes after midnight IST. Live input accepts 09:31–10:30 for start and 13:00–15:30 for the latest finish. M1 means 09:50–10:10, M2 means 10:10–10:40 and NONE removes the shared Maths teacher's absence. Each ordinary class has its own room. API errors distinguish bad data (400), forbidden commands (403), stale revisions or reused IDs (409), infeasible publications (422) and service faults (503).
+
+## Boundaries and credits
+
+The local server is a trusted single-computer demo. Anyone at that machine can use the coordinator screen. The reader test sends no key. It is an authorisation demonstration, not identity verification for schools. The public family route uses synthetic data only. A saved PDF cannot update itself. The live notice refreshes on focus, every 15 seconds while visible, or on demand. The application cannot determine whether a government order still applies.
+
+ChatGPT and OpenAI Codex assisted with research, design, code generation, debugging, testing and documentation. There is no runtime LLM or automated legal interpretation. React, React DOM, Scheduler, Lucide and Geist notices are included in [licenses](licenses/). Vite and TypeScript are build tools. Cedar and cedarpy use Apache 2.0. The district source is linked for context. The campus illustration and timetable fixture were made for this project.
