@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.school import STARTS, CUTOFFS, BLOCKS, example, parse_csv
-from backend.solver import solve
+from backend.solver import recovery_options, solve
 
 
 def scenarios():
@@ -34,10 +34,26 @@ def scenarios():
         yield dict(lessons=lessons,startMin=first, cutoffMin=first+rng.randint(215,300),
                    block="NONE", away=absence)
 
+    # Recovery boundaries: a locked absence can rule out the shortest change.
+    for index, teacher, begin, end in [(0, "M", 608, 614), (1, "H", 630, 635)]:
+        lessons = example()
+        lessons[index]["locked"] = True
+        yield dict(lessons=lessons, startMin=600, cutoffMin=810, block="NONE",
+                   away=[dict(teacher=teacher, startMin=begin, endMin=end)])
+    lessons = parse_csv(sample)
+    lessons[0]["locked"] = lessons[2]["locked"] = True
+    yield dict(lessons=lessons, startMin=580, cutoffMin=810, block="NONE",
+               away=[dict(teacher="Q", startMin=590, endMin=610)])
+    yield dict(startMin=580, cutoffMin=810, block="NONE",
+               away=[dict(teacher="L", startMin=0, endMin=1440)])
+
 
 def main():
     seed = dict(source=dict(lessons=example(), away=[]), authorization=dict(policy="",cases=[]))
-    cases = [dict(params=p,plan=solve(p)) for p in scenarios()]
+    cases = []
+    for params in scenarios():
+        plan = solve(params)
+        cases.append(dict(params=params, plan=plan, recovery=recovery_options(params, plan)))
     data = dict(seed=seed,cases=cases,sample=parse_csv((ROOT / "examples/greenfield.csv").read_text(encoding="utf8")))
     subprocess.run(["node","check-ui.cjs"], cwd=ROOT/"web", input=json.dumps(data), text=True, check=True)
 

@@ -7,3 +7,14 @@ permit (
     context.verified &&
     context.expectedVersion == context.currentVersion
 };
+
+// A family can prepare a text copy of the current verified notice only.
+permit (
+    principal == User::"reader",
+    action == Action::"prepareMessage",
+    resource == SchoolDay::"DEMO-2026-12-18"
+) when {
+    context.verified &&
+    context.currentVersion > 0 &&
+    context.expectedVersion == context.currentVersion
+};

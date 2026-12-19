@@ -1,11 +1,11 @@
 import {useLayoutEffect, useRef} from 'react'
-import {AlarmClock, ArrowLeftRight, BookOpen, Calculator, CheckCircle2, Coffee, FlaskConical,
-  Globe2, Landmark, Languages, LockKeyhole, Palette, Timer, TriangleAlert, Volleyball} from 'lucide-react'
-import {clock, last, type Inputs,type Plan,type Slot,type Preview} from './api'
+import {AlarmClock, ArrowLeftRight, ArrowRight, BookOpen, BusFront, Calculator, CheckCircle2, Clock3, Coffee, FlaskConical,
+  Globe2, Landmark, Languages, LockKeyhole, LockKeyholeOpen, Palette, Timer, TriangleAlert, Volleyball} from 'lucide-react'
+import {clock, last, type Inputs,type Plan,type Slot,type Preview,type Recovery} from './api'
 
 type Mode='Original'|'Compressed'|'Repaired'
 export type {Mode}
-type Props={plan:Preview,onRules:()=>void,mode:Mode,inputs:Inputs,onMode:(m:Mode)=>void,onExtend:(cutoffMin:number)=>void}
+type Props={plan:Preview,onRules:()=>void,mode:Mode,inputs:Inputs,onMode:(m:Mode)=>void,onRecover:(choice:Recovery)=>void}
 const minutes=(n:number)=>n+(n===1?' minute':' minutes')
 const icons:Record<string,typeof Calculator>={Maths:Calculator,Hindi:Languages,English:BookOpen,Lab:FlaskConical,
   Art:Palette,History:Landmark,Geography:Globe2,PE:Volleyball}
@@ -80,13 +80,51 @@ export function Comparison({p,input}:{p:Preview,input:Inputs}){
   </section>
 }
 
-export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
+function Alternatives({plan:p,inputs,onRecover,onRules}:Pick<Props,'plan'|'inputs'|'onRecover'|'onRules'>){
+  const affected=p.baselines.compressedSlots.filter(s=>p.blockers.includes(s.lessonId))
+  const choices=p.recovery
+  return <section className="sheet card alternatives" aria-label="Timetable options">
+    <div className="blocked" role="alert">
+      <div className="reason"><AlarmClock/>
+        <h2>{p.deficitMin?minutes(p.deficitMin)+' short':'No valid assignment'}</h2>
+        <span>Publishing blocked</span>
+      </div>
+      <p>{p.deficitMin
+        ? 'Seven 30-minute lessons and a 20-minute break need 230 minutes. Only '+(inputs.cutoffMin-inputs.startMin)+' minutes fit.'
+        : affected.length
+          ? affected.map(r=>r.section+' '+r.subject+' (P'+r.period+', staff '+r.teacher+')').join(' and ')+(affected.length===1?' is fixed during an absence':' are fixed during absences')+' even with 30-minute periods.'
+          : 'The fixed lessons and staff availability leave no workable timetable.'}</p>
+    </div>
+    {choices.length>0?<div className="options">
+      {choices.map(option=>{
+        const {kind,startMin,endMin,cutoffMin,periodMin,movedCells,unlock}=option
+        const earlier=kind==='earlier'
+        const Icon=unlock?LockKeyholeOpen:earlier?BusFront:Clock3
+        const label=unlock?'Keep both times':earlier?'Keep the '+clock(cutoffMin)+' bus':'Keep the '+clock(startMin)+' first bell'
+        return <article key={kind}>
+          <h3><Icon/>{label}</h3>
+          <div className="optionTimes">
+            <b>{clock(startMin)}</b><ArrowRight aria-label="to" size={17}/><b>{clock(endMin)}</b>
+            <span>{periodMin} min periods · {movedCells} {movedCells===1?'move':'moves'}</span>
+          </div>
+          <p>{unlock?'Ask staff before moving '+unlock.section+' '+unlock.subject+' from period '+unlock.period+'.'
+            :earlier?'Confirm an earlier opening with the school.':'Confirm a later departure with the bus operator.'}</p>
+          <button className={option===choices[0]?'primary':'neutral'} onClick={()=>onRecover(option)}>
+            {unlock?'Try unlocking '+unlock.section+' P'+unlock.period:earlier?'Try '+clock(startMin)+' first bell':'Try '+clock(cutoffMin)+' dismissal'}
+          </button>
+        </article>
+      })}
+    </div>:<p className="small">An earlier start, a later dismissal or unlocking one lesson won’t solve this on its own. Check times and staff availability together.</p>}
+    {(!p.deficitMin||!choices.length)&&<button className="link" onClick={onRules}><LockKeyhole/>Edit availability &amp; locks</button>}
+  </section>
+}
+
+export function Schedule(props:Props){
+  const {plan:p,mode,inputs,onMode}=props
+  if(p.status!=='OK')return <Alternatives {...props}/>
   const base=p.baselines, fixed=mode==='Repaired', orig=mode==='Original'
   const conflict=base.compressedConflicts
   const issueRows=base.compressedSlots.filter(s=>conflict.includes(s.lessonId))
-  const enough=p.status==='OK'
-  const suggestedCutoff=inputs.cutoffMin+p.deficitMin
-  const affected=base.compressedSlots.filter(s=>p.blockers.includes(s.lessonId))
   const explanations=[...new Set(issueRows.map(s=>{
     const w=p.source.away.find(w=>w.teacher===s.teacher&&w.startMin<s.endMin&&w.endMin>s.startMin)
     return w?'Staff '+s.teacher+' is away '+clock(w.startMin)+'–'+clock(w.endMin)+'.':'Staff '+s.teacher+' is booked in both classes in period '+s.period+'.'
@@ -95,19 +133,12 @@ export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
   const slots=fixed?p.slots:orig?base.compressedSlots.map(standard):base.compressedSlots
   return <section className="sheet card">
     <div className="sheet-head"><div className="heading"><h2>Class schedule</h2>
-      {enough && <span className="duration">{orig?40:p.periodMin} min periods</span>}</div>
-      {enough && <div className="switch" aria-label="Compare schedules">
+      <span className="duration">{orig?40:p.periodMin} min periods</span></div>
+      <div className="switch" aria-label="Compare schedules">
         {(['Original','Compressed','Repaired'] as Mode[]).map(m=>
           <button key={m} className={m===mode?'active':''} aria-pressed={mode===m} onClick={()=>onMode(m)}>{m}</button>)}
-      </div>}
+      </div>
     </div>
-    {!enough?<div className="impossible" role="alert"><div className="big-icon"><AlarmClock/></div>
-      <h2>{p.deficitMin?minutes(p.deficitMin)+' short':'No valid assignment'}</h2>
-      {p.deficitMin>0?<><p>Seven 30-minute lessons and a 20-minute break need 230 minutes. The selected day has {inputs.cutoffMin-inputs.startMin} minutes. Publishing is blocked.</p>
-      <button className="primary" onClick={()=>onExtend(suggestedCutoff)}>Try {clock(suggestedCutoff)} dismissal</button></>:<>
-      <p>{affected.length?'Even at 30 minutes, '+affected.map(r=>r.section+' '+r.subject+' (P'+r.period+', staff '+r.teacher+')').join(' and ')+' cannot move out of an absence window.':'No arrangement satisfies all staff absences, teacher assignments and fixed periods.'} Review availability or unlock a lesson. Publishing is blocked.</p>
-      <button className="primary" onClick={onRules}>Edit availability &amp; locks</button></>}
-    </div>:<>
       <Grid slots={slots} conflicts={mode==='Compressed'?conflict:[]} changes={fixed?p.changes:[]}/>
       <div className="legend"><span><LockKeyhole/> Fixed lesson</span>
         {fixed?<span><ArrowLeftRight/> Moved lesson</span>:mode==='Compressed' && conflict.length>0?<span className="red"><TriangleAlert/> Staff conflict</span>:null}
@@ -126,6 +157,5 @@ export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
         </div></div>}
       </div>
       <Comparison p={p} input={inputs}/>
-    </>}
   </section>
 }

@@ -39,6 +39,14 @@ def main():
         attempt("20 minutes short", 422, editor, 600)
         attempt("Verified coordinator", 200, editor)
         attempt("Outdated second tab", 409, editor)
+        for revision, code in [(1, 200), (0, 409)]:
+            status, message = app.handle("POST /api/message",
+                                         dict(expectedVersion=revision, section="9B", language="hi"))
+            receipt = message["receipt"]
+            print(f'Family message from v{revision}    {status}   Cedar {receipt["decision"]:<6}'
+                  f'   stored v{app.store.read()["version"]}')
+            if status != code or ("text" in message) != (code == 200):
+                raise RuntimeError("Unexpected family message decision")
         print("No production or demo records were changed.")
 
 

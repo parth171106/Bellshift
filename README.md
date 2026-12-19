@@ -4,7 +4,11 @@
 
 ![BellShift's repaired timetable with 9A Art in period 1 and Maths in period 3, ending at 13:30](docs/planner.jpg)
 
-In the example, moving Maths to period 2 would double-book the teacher with 9B. Swapping Maths with Art solves the conflict in two moves. Both lab blocks stay fixed. The cost is **70 fewer teaching minutes per class**. A 10:00 start leaves the day 20 minutes short, so BellShift blocks publication.
+Moving 9A Maths to period 2 would double-book the teacher with 9B. Swapping Maths with Art solves the conflict in two moves. Both lab blocks stay fixed. The cost is **70 fewer teaching minutes per class**.
+
+**What if the school opens at 10:00?** The day is 20 minutes short. BellShift blocks publication and solves two alternatives. Keep the 13:30 bus by opening at 09:40, or keep the 10:00 start and arrange a 13:50 departure. Preview either change and undo it before approval.
+
+![The planner compares an earlier first bell and a later bus, each with two moves](docs/options.jpg)
 
 **Winter Hacks 2026** · [Project summary](docs/SUBMISSION.md) · [AWS open-source Cedar policy](backend/publish.cedar) · [Demo and verification notes](docs/DEMO.md)
 
@@ -27,7 +31,7 @@ cd ..
 python -u run.py
 ```
 
-Open [the planner](http://127.0.0.1:8741/) and [the family notice](http://127.0.0.1:8741/notice) on this computer. The SQLite file lives under the ignored .local folder. Set BELLSHIFT_PORT to an unused port for a separate, empty rehearsal school. A local link works on that computer only. Use Print / PDF to take a copy elsewhere. No messages are sent.
+Open [the planner](http://127.0.0.1:8741/) and [the family notice](http://127.0.0.1:8741/notice) on this computer. The SQLite file lives under the ignored .local folder. Set BELLSHIFT_PORT to an unused port for a separate, empty rehearsal school. A local link works on that computer only. **Family message** prepares a copyable English or Hindi text with the class, date, revision, lessons and break. The text leaves out staff codes and local URLs. Copied text is static. BellShift sends no messages.
 
 If the server stops while a family notice is open, the page keeps the last loaded timetable and warns that it may be out of date. After the server restarts, use **Refresh** to check for changes. Opening the link in a new tab requires a running server.
 
@@ -50,7 +54,16 @@ Open **Import CSV**. Download or try [the sample](examples/greenfield.csv). Impo
 2. Press **Repair timetable**. Art moves to period 1, Maths moves to period 3. The same teacher is already teaching 9B in period 2. All four lab periods stay put. The day ends at 13:30. Each section gives up 70 instructional minutes.
 3. Open **Cedar policy & solver details** and test a reader publish. The server returns HTTP 403. Inspect the policy. Close the dialog and review the schedule.
 4. Open a second planner tab before publishing. In the first tab select **Review & publish**, then **Publish notice**. Open the notice and switch class or language. Try to publish a different draft from the older tab. The server should return HTTP 409 and offer a fresh review.
-5. Change the first bell to 10:00 with a 13:30 limit. There are 210 minutes for a 230-minute minimum. The action is blocked. Dismissal at 13:50 restores feasibility. Try custom times in the live app.
+5. Change the first bell to 10:00 with a 13:30 limit. Try **13:50 dismissal**, then **Undo**. Try **09:40 first bell**. Check the school and bus arrangements before acting on a time change.
+6. On the family notice, switch to 9B and Hindi. Open **अभिभावकों के लिए संदेश** to see the reader's Cedar decision and the versioned text. Open a new revision in the planner and publish it. The old message closes when the notice refreshes.
+
+### How the alternatives work
+
+The [solver](backend/solver.py) tries changing one constraint at a time. It looks for the latest earlier start after 09:30, the earliest later dismissal by 15:30 and, if time already fits, one non-lab lesson to unlock. A staff absence can invalidate a time that looks possible on paper. BellShift tests individual minutes for the first bell, skipping equivalent absence patterns, and checks the exact end times for 30, 35 and 40-minute lessons. It never shortens the break or removes an absence.
+
+Among successful unlocks it favours longer lessons, then fewer moves, then timetable order. The live server independently verifies every suggested timetable. Selecting one changes the draft and runs the preview again. None of the suggestions grants permission to change a school's hours or move its bus.
+
+For a different example, load the 8A / 8B CSV, set Q away from 09:50 to 10:10 and lock both 8A Physics and Art. Try unlocking just Physics. It moves to period 7 while Art stays in period 3.
 
 ## Engineering
 
@@ -78,7 +91,17 @@ Runtime grows factorially with movable lessons and exponentially across extra se
 
 The [Winter Hacks brief](https://www.wemakedevs.org/aws/winter) lists [Cedar](https://github.com/cedar-policy/cedar) as an AWS open-source option. The app calls the real Cedar engine through [cedarpy 4.12.2](https://pypi.org/project/cedarpy/4.12.2/). The Windows wheel includes cedar-policy 4.12.0. The local path uses no AWS cloud account.
 
-[The policy](backend/publish.cedar) requires a coordinator, a verified solution and matching versions. The server derives the role and independently solves every new authorised intent. The database then checks the version atomically to handle a race after authorisation. A retry of the latest accepted request with the same UUID and body returns its original revision. An older revision cannot overwrite a newer one.
+[The Cedar policy](backend/publish.cedar) governs two separate actions.
+
+| Request | Conditions | Result |
+| --- | --- | --- |
+| Publish a timetable | Coordinator, verified solution and matching revision | Both classes saved in one conditional write |
+| Publish as a reader | Wrong role | HTTP 403 |
+| Publish an impossible day | Verification fails | HTTP 422 |
+| Prepare a family message | Reader, verified published timetable and matching nonzero revision | One class in English or Hindi |
+| Publish or prepare a message against a superseded revision | Version mismatch | HTTP 409 with no replacement or message text |
+
+The server derives the role and recomputes the solution on publication. The database checks the version atomically to handle a race after authorisation. A retry of the latest accepted request with the same UUID and body returns its original revision. The publication receipt shows the revision checked before saving. The message receipt shows the published revision checked when the copy was prepared. The reader can see public demo data through the day endpoint. The message policy controls creation of the formatted text and cannot revoke a copy someone already has.
 
 Run **Show_Cedar.cmd** on Windows or use the commands below. The proof uses a temporary database and the actual service. The standalone HTML rehearsal uses a separate browser solver. It simulates revision saves in browser storage and shows the policy text without running Cedar. Use the live Python app and proof in a judging video.
 
@@ -88,7 +111,7 @@ python -m unittest discover -s tests -v
 python tools/check_parity.py
 ```
 
-The parity command requires web dependencies. It checks 100 scenarios in both implementations and renders 300 React timetable views without launching a browser. Generate a standalone file with `python tools/rehearsal.py BellShift_Phase2_Preview.html` after building the web app.
+The parity command requires web dependencies. It compares 104 scenarios, including 35 suggested edits across the blocked cases, and renders 312 React timetable views without launching a browser. Generate a standalone file with `python tools/rehearsal.py BellShift_Preview.html` after building the web app. Live Cedar receipts and family message preparation require the Python app.
 
 Tests cover CSV validation, multiple staff windows, fixed lessons, schedule corruption, minimality, all presets, minute-level boundaries, two simultaneous writers, stale writes, retries, missing credentials, HTTP wire parsing, static assets, Lambda events and a fake DynamoDB table. Run the frontend build first to include the asset test. See [the optional deployment notes](infra/README.md) for the separate cloud path.
 
@@ -98,8 +121,9 @@ Tests cover CSV validation, multiple staff windows, fixed lessons, schedule corr
 | --- | --- |
 | GET /api/day | Latest version, timestamp, publication and policy receipt. Starts at revision 0. |
 | POST /api/import | Accepts a JSON object with one csv string. Returns 14 validated lesson records or an actionable 400 response. No state is changed. |
-| POST /api/preview | JSON object with startMin, cutoffMin and block. Use block NONE and supply lessons and an away array of teacher, startMin and endMin objects for custom rules. Returns slots, changes, baseline conflicts, measured search statistics and policy examples. |
+| POST /api/preview | JSON object with startMin, cutoffMin and block. Use block NONE and supply lessons and an away array of teacher, startMin and endMin objects for custom rules. Returns slots, changes, conflicts, primary search statistics, policy examples and a recovery array of feasible edits for blocked inputs. |
 | POST /api/publish | JSON object with input, expectedVersion and a lowercase canonical UUID requestId. Requires X-Editor-Key. Server recomputes slots. |
+| POST /api/message | Accepts only expectedVersion, section and language (en or hi). Verifies the saved schedule and returns text and a Cedar receipt. Reads one snapshot and sends nothing. |
 | GET /api/local-session | Loopback demo only. A same-origin request with X-BellShift set to coordinator receives the ephemeral editor token. This route does not exist in Lambda. |
 
 Times are integer minutes after midnight IST. Live input accepts 09:31–10:30 for start and 13:00–15:30 for the latest finish. M1 means 09:50–10:10, M2 means 10:10–10:40 and NONE removes the shared Maths teacher's absence. Each ordinary class has its own room. API errors distinguish bad data (400), forbidden commands (403), stale revisions or reused IDs (409), infeasible publications (422) and service faults (503).

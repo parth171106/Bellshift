@@ -71,6 +71,12 @@ class Transport(unittest.TestCase):
         _, latest = self.http("/api/day")
         self.assertEqual(json.loads(latest)["published"]["schedule"]["changes"][0]["lessonId"], "9A-3")
         self.assertNotIn(secret.encode(), latest)
+        body = dict(expectedVersion=1, language="hi", section="9B")
+        status, message = self.http("/api/message", body)
+        self.assertEqual(status, 200)
+        self.assertIn("कक्षा 9B", json.loads(message)["text"])
+        self.assertEqual(self.http("/api/message", {**body, "text": "forged"})[0], 400)
+        self.assertEqual(self.http("/api/message", {**body, "expectedVersion": 0})[0], 409)
 
     @unittest.skipUnless((Path(__file__).resolve().parents[1] / "backend/static/index.html").exists(), "Build web first")
     def test_assets(self):

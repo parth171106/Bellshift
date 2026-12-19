@@ -1,7 +1,7 @@
 /** Only the self-contained rehearsal uses this independent, in-browser solver.
  * It has no authorisation authority. The server never accepts its result.
  */
-import type {Absence,Inputs,Lesson,Preview,Slot} from './api'
+import type {Absence,Inputs,Lesson,Preview,Recovery,Slot} from './api'
 
 const header='section,period,subject,teacher,locked'
 export function parseLocal(csv:string):Lesson[]{
@@ -52,7 +52,7 @@ function candidates(rows:Lesson[],absent:Set<string>[]){
   return options
 }
 
-export function browserPreview(input:Inputs,seed:Preview):Preview{
+function solve(input:Inputs,seed:Preview):Preview{
   const start=performance.now(),lessons=input.lessons||seed.source.lessons
   const away:Absence[]=input.block==='NONE'?input.away||[]:[input.block==='M1'?
     {teacher:'M',startMin:590,endMin:610}:{teacher:'M',startMin:610,endMin:640}]
@@ -71,7 +71,7 @@ export function browserPreview(input:Inputs,seed:Preview):Preview{
   }
   const result:Preview={
     source:{lessons,away},authorization:{policy:seed.authorization.policy,cases:[]},status:'INFEASIBLE',
-    periodMin:null,slots:[],changes:[],attempts:[],blockers:[],deficitMin:Math.max(0,first+230-deadline),
+    periodMin:null,slots:[],changes:[],attempts:[],blockers:[],recovery:[],deficitMin:Math.max(0,first+230-deadline),
     reasonCodes:['DAY_TOO_SHORT'],stats:{movedCells:0,displacement:0,checkedPairs:0,validPairs:0,solveMs:0},
     baselines:{compressedMin:null,compressedSlots:[],compressedConflicts:[],
       shiftEndMin:first+300,shiftConflicts:hits(slots([base,base],40)),overrunMin:Math.max(0,first+300-deadline)}
@@ -108,4 +108,41 @@ export function browserPreview(input:Inputs,seed:Preview):Preview{
   }
   result.stats.solveMs=performance.now()-start
   return result
+}
+
+export function browserPreview(input:Inputs,seed:Preview):Preview{
+  const plan=solve(input,seed)
+  if(plan.status==='OK')return plan
+  const {startMin,cutoffMin}=input
+  const {lessons}=plan.source
+  function trial(kind:Recovery['kind'],patch:Partial<Inputs>,unlock:Lesson|null=null):Recovery|undefined{
+    const draft={...input,...patch}, candidate=solve(draft,seed)
+    if(candidate.status==='OK'&&candidate.periodMin!==null){
+      return {kind,startMin:draft.startMin,cutoffMin:draft.cutoffMin,endMin:candidate.slots[6].endMin,
+        periodMin:candidate.periodMin,movedCells:candidate.changes.length,unlock}
+    }
+  }
+  // Check every permissible earlier minute. A fixed class can cross an
+  // absence boundary in either direction. No binary search is safe here.
+  for(let first=Math.min(startMin-1,cutoffMin-230);first>=571;first--){
+    const option=trial('earlier',{startMin:first})
+    if(option){plan.recovery.push(option);break}
+  }
+  for(const length of [30,35,40]){
+    const end=startMin+7*length+20
+    if(end<=cutoffMin||end>930)continue
+    const option=trial('later',{cutoffMin:end})
+    if(option){plan.recovery.push(option);break}
+  }
+  if(!plan.deficitMin){
+    let best:Recovery|undefined
+    for(const row of lessons){
+      if(!row.locked||row.subject==='Lab')continue
+      const option=trial('unlock',{lessons:lessons.map(r=>r===row?{...r,locked:false}:r)},row)
+      if(option&&(!best||option.periodMin>best.periodMin||
+          (option.periodMin===best.periodMin&&option.movedCells<best.movedCells)))best=option
+    }
+    if(best)plan.recovery.push(best)
+  }
+  return plan
 }

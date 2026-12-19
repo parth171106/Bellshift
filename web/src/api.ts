@@ -1,11 +1,13 @@
 import {browserPreview,parseLocal} from './offline'
+import subjects from '../../backend/subjects.hi.json'
+export const hindiNames:Record<string,string> = subjects
 export type Lesson={section:string,period:number,subject:string,teacher:string,locked:boolean}
 export type Absence={teacher:string,startMin:number,endMin:number}
 export type Source={lessons:Lesson[],away:Absence[]}
 export type Inputs = {startMin: number, cutoffMin: number, block: 'M1'|'M2'|'NONE',lessons?:Lesson[],away?:Absence[]}
 export type Slot = {section:string, period:number, lessonId:string, subject:string,
   teacher:string, room:string, startMin:number, endMin:number, locked:boolean}
-export type Decision = {engine:string,role:string,decision:'Allow'|'Deny',verified:boolean,
+export type Decision = {engine:string,role:string,action?:'publish'|'prepareMessage',decision:'Allow'|'Deny',verified:boolean,
   expectedVersion:number,currentVersion:number}
 export type Plan = {
   status:'OK'|'INFEASIBLE', reasonCodes:string[], deficitMin:number, periodMin:number|null,
@@ -15,7 +17,9 @@ export type Plan = {
   attempts:{periodMin:number,checkedPairs:number,feasible:boolean}[],blockers:string[],
   stats:{checkedPairs:number,validPairs:number,movedCells:number,displacement:number,solveMs:number}
 }
-export type Preview = Plan & {source:Source,authorization:{policy:string,cases:Decision[]}}
+export type Recovery = {kind:'earlier'|'later'|'unlock',startMin:number,cutoffMin:number,
+  endMin:number,periodMin:number,movedCells:number,unlock:Lesson|null}
+export type Preview = Plan & {source:Source,recovery:Recovery[],authorization:{policy:string,cases:Decision[]}}
 export type Day = {version:number,publishedAt:string|null,receipt:Decision|null,local:boolean,
   storage:string, published:{input:Inputs,schedule:Plan}|null}
 export const initial:Inputs = {startMin:580,cutoffMin:810,block:'M1'}

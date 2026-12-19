@@ -76,9 +76,9 @@ select:hover{color:var(--teal)}
 .below{margin:18px 3px 0;gap:20px;font-size:12px;color:var(--muted)}
 .below>span{margin-left:auto}.link{gap:7px;color:#466963;font-weight:550;font-size:13px}.link svg{width:16px;height:16px}
 footer{font-size:12px;color:#6a7b79;margin:23px 3px 0;line-height:1.6}
-.impossible,.empty{display:grid;justify-items:center;text-align:center;gap:12px;padding:35px 0 55px}
-.impossible p,.empty p{max-width:440px;color:var(--muted);line-height:1.6}.impossible button{margin-top:8px}.big-icon,.empty>svg{background:#fff2e6;color:#ad6026;border-radius:50%;display:grid;place-items:center;width:59px;height:59px}
-.empty>svg{padding:15px;background:#e3f3ee;color:#317368}
+.empty{display:grid;justify-items:center;text-align:center;gap:12px;padding:35px 0 55px}
+.empty p{max-width:440px;color:var(--muted);line-height:1.6}
+.empty>svg{border-radius:50%;width:59px;height:59px;padding:15px;background:#e3f3ee;color:#317368}
 .waiting{justify-content:center;gap:12px;min-height:300px;margin-top:18px}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 dialog{padding:0;border:0;border-radius:20px;max-height:90dvh;width:min(510px,94vw);color:var(--ink);box-shadow:0 25px 100px #08191640}
@@ -182,3 +182,61 @@ h1{font-size:30px}.eyebrow{font-size:10px;letter-spacing:.85px}.eyebrow a{font-s
 .window select,.window input{font-size:11px;padding:2px}.window .icon{width:22px}
 .pinRow button{font-size:11px;padding:5px;flex-wrap:wrap}.pinRow button small{font-size:10px}
 }
+
+/* Compare the smallest feasible edits to a blocked day. */
+.alternatives{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.blocked{padding:14px 17px;border-radius:12px;background:#fff7e9;border:1px solid #f3dfba;color:#864514}
+.blocked .reason,.optionTimes,.trial{display:flex;align-items:center;gap:10px}
+.reason{flex-wrap:wrap}.reason h2{color:#743a10}.reason svg{width:21px}
+.reason span{margin-left:auto;font-weight:600;font-size:12px}
+.blocked p,.options p{font-size:13px;color:#50625e;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
+.options{display:flex}.options article{display:flex;flex:1;flex-direction:column;align-items:flex-start;min-width:0;padding:0 24px}
+.options article:first-child{padding-left:0}.options article:last-child{padding-right:0}
+.options article+article{border-left:1px solid var(--rule)}
+.options p{margin-bottom:14px}.options button{margin-top:auto}.alternatives>.link{justify-self:start}
+.optionTimes{margin-top:9px;flex-wrap:wrap;gap:4px 9px;font-variant-numeric:tabular-nums;color:var(--teal)}
+.optionTimes b{font-size:24px;line-height:1.25;font-weight:630;letter-spacing:-.8px}
+.optionTimes span{font-size:13px;color:#526b65;font-weight:500;white-space:nowrap}
+.trial{justify-content:space-between;margin-top:14px;border-radius:10px;padding:7px 14px;background:#e1f2ec;color:#155044;font-size:13px}
+.trial span{overflow-wrap:anywhere}.trial button{color:var(--teal);min-height:32px}
+.trial+.sheet{margin-top:10px}
+@media(min-width:691px){
+  .options article:only-child{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .options article:only-child p{margin-bottom:0}
+  .options article:only-child button{margin:0;grid-column:2;grid-row:1/4}
+}
+@media(max-width:960px){
+  .options article{padding:0 15px}
+  .options:has(article:nth-child(3)){flex-direction:column;gap:16px}
+  .options:has(article:nth-child(3)) article{padding:0}
+  .options:has(article:nth-child(3)) article+article{border-left:0;border-top:1px solid var(--rule);padding-top:16px}
+}
+@media(max-width:690px){
+  .alternatives{gap:16px}.blocked{padding:11px 12px}.blocked .reason{gap:4px 8px}.reason span{margin-left:0}
+  .options{flex-direction:column;gap:16px}.options article{padding:0}
+  .options article+article{border-left:0;border-top:1px solid var(--rule);padding-top:16px}
+  .options button{width:100%}.options h3{font-size:16px}.options p{margin-bottom:10px}
+  .optionTimes{margin-top:6px}.optionTimes b{font-size:21px}.optionTimes span{font-size:12px}
+}
+
+/* The two live Cedar decisions use the same receipt format. */
+.receipt{padding:14px 16px;background:#eff9f4;border:1px solid #ceeadc;border-radius:12px;color:#125440}
+.receipt h3{font-size:15px;letter-spacing:0}
+.receipt dl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:11px 0 0;border-top:1px solid #cee4db;padding-top:10px}
+.receipt dt{font-size:12px;color:#48645c}.receipt dd{margin:3px 0 0;font-size:14px;font-weight:620}
+.line.saved{justify-content:flex-start;font-weight:550}.saved svg{width:19px;color:var(--teal)}
+.noticeActions>button{flex:auto}.noticeActions>input{order:2}
+.messageText{display:block;font:inherit;color:inherit;width:100%;resize:vertical;max-height:38dvh;min-height:6em;line-height:1.55;font-variant-numeric:tabular-nums;border-radius:9px;border:1px solid #a8c2bb;padding:12px}
+.messageText:focus-visible{outline:3px solid #35958b;outline-offset:3px}
+dialog[lang=hi] h2{letter-spacing:0}
+@media(max-width:560px){
+  .noticeActions>.messageButton{flex-basis:100%}
+  .noticeActions>button{min-height:44px}
+  .receipt{padding:11px}.receipt dd{font-size:13px}
+  .messageText{font-size:16px}
+}
+@media(max-width:560px) and (min-height:760px){
+  .modal:has(.messageText){max-height:90dvh;grid-template-rows:auto auto minmax(6em,1fr) auto auto}
+  .messageText{height:min(46dvh,26em);max-height:100%;padding:10px;line-height:1.48}
+}
+@media print{dialog,dialog::backdrop{display:none}}

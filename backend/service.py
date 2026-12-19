@@ -6,8 +6,9 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from .auth import audit, check
+from .message import family_message
 from .school import parse_csv, validate
-from .solver import solve
+from .solver import recovery_options, solve
 
 
 def digest(value):
@@ -28,6 +29,8 @@ class Service:
     def handle(self, route, body=None, key=""):
         if route == "GET /api/day":
             return 200, self.public(self.store.read())
+        if route == "POST /api/message":
+            return family_message(body, self.store.read())
         if route == "POST /api/import":
             if type(body) is not dict or set(body) != {"csv"}:
                 raise ValueError("Expected one CSV.")
@@ -38,6 +41,7 @@ class Service:
         if route == "POST /api/preview":
             groups, windows = validate(body)
             result = solve(body)
+            result["recovery"] = recovery_options(body, result)
             result["source"] = dict(lessons=[r for rows in groups.values() for r in rows], away=windows)
             result["authorization"] = audit(result["status"] == "OK", self.store.read()["version"])
             return 200, result

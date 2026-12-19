@@ -12,11 +12,15 @@ A [Lucknow winter order](https://cdn.s3waas.gov.in/s3310dcbbf4cce62f762a2aaa148d
 
 BellShift compares a simple time shift, shorter lessons and a repaired timetable. Coordinators can import an anonymous two-class CSV, mark staff absences and lock lessons. A Python solver chooses the longest feasible periods and moves as few lessons as possible. A separate checker verifies the result.
 
-In the fictional 09:40 example, swapping 9A Maths and Art preserves all 14 lessons and both lab blocks. Each class loses 70 teaching minutes. A 10:00 start is 20 minutes short, so publication is blocked. Families can switch classes and read one printable notice in English or Hindi.
+In the fictional 09:40 example, swapping 9A Maths and Art preserves all 14 lessons and both lab blocks. Each class loses 70 teaching minutes.
+
+At 10:00 the school day is 20 minutes short. BellShift tests [two ways to recover](options.jpg). The coordinator can keep the 13:30 bus by opening at 09:40, or arrange a 13:50 bus to keep the later start. Each option can be previewed and undone. When staff availability blocks a locked lesson, BellShift can identify a single lock to release while keeping both times.
 
 ## Where AWS fits
 
-The Python service runs [Cedar](https://github.com/cedar-policy/cedar) locally through cedarpy. The [publication policy](../backend/publish.cedar) requires a coordinator, a verified timetable and a matching revision. The service recomputes the schedule and saves both classes in one conditional SQLite write. A reader receives HTTP 403. A stale coordinator receives HTTP 409. The optional AWS cloud template is unprovisioned.
+The Python service runs [AWS open-source Cedar](https://github.com/cedar-policy/cedar) locally through cedarpy. The [policy](../backend/publish.cedar) requires a coordinator, a verified timetable and a matching revision to publish. The service recomputes the schedule and saves both classes in one conditional SQLite write.
+
+A reader who tries to publish receives HTTP 403. That same reader can prepare a [class message](family-message.jpg) in English or Hindi. Cedar checks the saved revision before the server produces text without staff codes or local links. Outdated requests return HTTP 409. The optional AWS cloud template is unprovisioned.
 
 ## Scope and disclosure
 

@@ -23,8 +23,8 @@ def dispatch(app, method, path, headers, raw, local_key=None):
     def response(code, data):
         decision = data.get("receipt") or {}
         print(json.dumps(dict(request=rid, status=code, action=method + " " + path
-                              if path in ("/api/publish", "/api/day", "/api/preview") else "other",
-                              cedar=decision.get("decision") if path == "/api/publish" else None,
+                              if path in ("/api/publish", "/api/day", "/api/preview", "/api/message") else "other",
+                              cedar=decision.get("decision") if path in ("/api/publish", "/api/message") else None,
                               version=data.get("version"))), flush=True)
         return code, {**outgoing, "Content-Type": "application/json"}, json.dumps(data).encode()
 

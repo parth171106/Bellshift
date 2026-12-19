@@ -33,11 +33,13 @@ const saved={...empty,version:2,publishedAt:'2026-12-18T09:00:00Z',
 global.location.search='?v=1'
 const disconnected=render(app.Notice,{day:saved,offline:true})
 assert.match(disconnected,/may be out of date/)
+assert.match(disconnected,/messageButton" disabled/)
 assert.doesNotMatch(disconnected,/latest notice/)
 assert.equal(disconnected.split('class="notice-row').length-1,8)
 assert.match(render(app.Notice,{day:saved,offline:false}),/Showing the latest notice, v2/)
 global.location.search='?v=3'
 assert.match(render(app.Notice,{day:saved,offline:false}),/linked version is unavailable/)
+assert.match(render(app.Notice,{day:saved,offline:false}),/messageButton" disabled/)
 global.location.search=''
 assert.match(render(app.ImportSheet,{source:seed.source}),/Download sample/)
 // Exact times can fall between dismissal presets. Suggest just the missing time.
@@ -48,16 +50,22 @@ const customView=(startMin,cutoffMin,mode='Compressed')=>{
 const oneShort=customView(571,800)
 assert.match(oneShort,/1 minute short/)
 assert.match(oneShort,/Try 13:21 dismissal/)
+assert.doesNotMatch(oneShort,/Try .* first bell/)
+assert.match(customView(600,810),/Try 09:40 first bell/)
+assert.match(customView(600,810),/Try 13:50 dismissal/)
 assert.match(customView(571,801),/Compare timetable strategies/)
 const oneLate=customView(581,880,'Original')
 assert.match(oneLate,/1 minute past dismissal/)
 assert.match(oneLate,/Shifting runs 1 minute late/)
 const stable=p=>({...p,stats:{...p.stats,solveMs:0}})
 let published=0,blocked=0,views=0
-for(const {params,plan} of cases){
+let alternatives=0
+for(const {params,plan,recovery} of cases){
   const preview=app.browserPreview(params,seed)
-  const {source,authorization,...status}=preview
+  const {source,authorization,recovery:options,...status}=preview
   assert.deepEqual(stable(status),stable(plan))
+  assert.deepEqual(options,recovery)
+  alternatives+=options.length
   assert.match(render(app.RuleEditor,{source}),/Apply rules/)
   for(const mode of ['Original','Compressed','Repaired']){
     const ui=render(app.Schedule,{plan:preview,mode,inputs:params})
@@ -70,17 +78,21 @@ for(const {params,plan} of cases){
                                             plan.baselines.compressedConflicts.length)
     }else if(plan.deficitMin){
       assert(ui.includes(plan.deficitMin+(plan.deficitMin===1?' minute short':' minutes short')))
-      if(params.startMin===600&&params.cutoffMin===810)assert.match(ui,/Try 13:50 dismissal/)
+      if(params.startMin===600&&params.cutoffMin===810&&!params.lessons)assert.match(ui,/Try 13:50 dismissal/)
     }
     else assert(ui.includes('No valid assignment'))
+    assert.equal(ui.split('<article>').length-1,options.length)
+    if(options.some(option=>option.kind==='unlock'))assert.match(ui,/Try unlocking/)
     views++
   }
   if(plan.status==='OK'){
     const day={...empty,version:2,publishedAt:'2026-12-18T09:00:00Z',published:{input:params,schedule:plan}}
     const notice=render(app.Notice,{day,offline:false})
     assert(notice.includes('Class '+plan.slots[0].section)&&notice.includes('Break')&&notice.includes('हिन्दी'))
+    assert.match(notice,/Family message/)
+    assert.doesNotMatch(notice,/messageButton" disabled/)
     assert.equal(notice.split('class="notice-row').length-1,8)
     published++
   }else blocked++
 }
-console.log({matchedCases:cases.length,scheduleViews:views,feasibleNotices:published,blockedCases:blocked})
+console.log({matchedCases:cases.length,scheduleViews:views,feasibleNotices:published,blockedCases:blocked,alternatives})

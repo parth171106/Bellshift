@@ -6,15 +6,16 @@ POLICY_TEXT = Path(__file__).with_name("publish.cedar").read_text(encoding="utf-
 POLICIES = cedarpy.PolicySet.from_str(POLICY_TEXT)
 
 
-def check(editor, verified, expected, current):
+def check(editor, verified, expected, current, *, action="publish"):
     role = "coordinator" if editor else "reader"
     decision = cedarpy.is_authorized({
         "principal": f'User::"{role}"',
-        "action": 'Action::"publish"',
+        "action": f'Action::"{action}"',
         "resource": 'SchoolDay::"DEMO-2026-12-18"',
         "context": dict(verified=verified, expectedVersion=expected, currentVersion=current)
     }, POLICIES, [])
-    return {"engine": "Cedar", "role": role, "decision": "Allow" if decision.allowed else "Deny",
+    return {"engine": "Cedar", "role": role, "action": action,
+            "decision": "Allow" if decision.allowed else "Deny",
             "verified": verified, "expectedVersion": expected, "currentVersion": current}
 
 

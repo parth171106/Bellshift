@@ -2,9 +2,10 @@ import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight, BusFront, CalendarDays, Check, CheckCircle2, ChevronDown, CircleAlert, Clock3, Copy,
  ExternalLink, FileText, LayoutGrid, LoaderCircle, MapPin, Printer, RefreshCw, RotateCcw,
-  Send, ShieldCheck, Snowflake, UserRound, WandSparkles, X, SlidersHorizontal,FileSpreadsheet,LockKeyhole} from 'lucide-react'
-import {ApiError,offlineDemo,homeURL,blocks,clock,datestr,initial,last,noticeURL,orderURL,publish,request,
- type Day,type Inputs,type Preview} from './api'
+  Send, ShieldCheck, Snowflake, UserRound, WandSparkles, SlidersHorizontal,FileSpreadsheet,LockKeyhole,Undo2} from 'lucide-react'
+import {ApiError,offlineDemo,homeURL,blocks,clock,datestr,hindiNames,initial,last,noticeURL,orderURL,publish,request,
+ type Day,type Inputs,type Preview,type Recovery} from './api'
+import {FamilyMessage,Modal,Receipt} from './Dialogs'
 import {ImportSheet,RuleEditor} from './Rules'
 import {Campus} from './Campus'
 import {Schedule,type Mode} from './Schedule'
@@ -38,24 +39,14 @@ function Banner(){
   </div>
 }
 
-function Modal({title,children,close}:{title:string,children:ReactNode,close:()=>void}){
-  const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const dialog=ref.current!;dialog.showModal();return()=>dialog.close()},[])
-  return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current) close()}}>
-    <div className="modal"><div className="line"><h2>{title}</h2><button className="icon" aria-label="Close" onClick={close}><X/></button></div>
-      {children}
-    </div>
-  </dialog>
-}
-
-function CopyLink({version}:{version:number}){
+function CopyLink({version,hi=false}:{version:number,hi?:boolean}){
   const [done,set]=useState(false),[manual,show]=useState(false)
   const url=new URL(noticeURL(version),location.href).href
   return <><button className="neutral" onClick={async()=>{
     try{await navigator.clipboard.writeText(url);set(true);setTimeout(()=>set(false),2200)}
     catch{show(true)}
-  }}>{done?<Check/>:<Copy/>}{done?'Copied':'Copy link'}</button>
-  {manual&&<input readOnly value={url} onFocus={e=>e.target.select()} aria-label="Notice link"/>}</>
+  }}>{done?<Check/>:<Copy/>}{done?(hi?'कॉपी हो गया':'Copied'):(hi?'लिंक कॉपी करें':'Copy link')}</button>
+  {manual&&<input readOnly value={url} onFocus={e=>e.target.select()} aria-label={hi?'सूचना का लिंक':'Notice link'}/>}</>
 }
 
 function Select({label,Icon,children,value,change}:{label:string,Icon:typeof Clock3,children:ReactNode,value:string|number,change:(v:string)=>void}){
@@ -102,6 +93,9 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
   const [p,setPlan]=useState<Preview|null>(null),[failed,fail]=useState(false),[retry,setRetry]=useState(0)
   const [panel,open]=useState<'review'|'sent'|'proof'|'stale'|'clock'|'import'|'rules'|null>(null)
   const [busy,setBusy]=useState(false),[password,setPassword]=useState(''),[message,say]=useState('')
+  const [trial,setTrial]=useState<{before:Inputs,change:string}|null>(null)
+  const undo=useRef<HTMLButtonElement>(null)
+  useEffect(()=>{if(trial)undo.current?.focus()},[trial])
   const intent=useRef('')
   useEffect(()=>{
     let active=true
@@ -110,7 +104,19 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
     return ()=>{active=false}
   },[inputs,retry])
   const update=(patch:Partial<Inputs>)=>{
-    setInputs({...inputs,...patch});setMode('Compressed');setPlan(null);intent.current='';say('')
+    setInputs({...inputs,...patch});setMode('Compressed');setPlan(null);setTrial(null);intent.current='';say('')
+  }
+  const recover=({startMin,cutoffMin,unlock}:Recovery)=>{
+    if(!p)return
+    // Only the proposed input edit crosses the wire. Preview and publish solve again.
+    if(unlock){
+      const lessons=p.source.lessons.map(row=>row.section===unlock.section&&row.period===unlock.period?{...row,locked:false}:row)
+      update({lessons,away:p.source.away,block:'NONE'})
+    }else update({startMin,cutoffMin})
+    const change=unlock?unlock.section+' '+unlock.subject+' P'+unlock.period+' unlocked'
+      :startMin!==inputs.startMin?'First bell '+clock(inputs.startMin)+' → '+clock(startMin)
+      :'Dismissal limit '+clock(inputs.cutoffMin)+' → '+clock(cutoffMin)
+    setMode('Repaired');setTrial({before:inputs,change})
   }
   const published=equal(inputs,day.published?.input)
   const names=[...new Set((p?.source.lessons||[]).map(r=>r.section))]
@@ -127,7 +133,7 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
     try{
       intent.current ||= crypto.randomUUID()
       const saved=await publish(day,inputs,intent.current,password)
-      setPassword('');onDay(saved);open('sent');intent.current=''
+      setPassword('');setTrial(null);onDay(saved);open('sent');intent.current=''
     }catch(e){
       if(e instanceof ApiError&&e.status===409&&e.detail.day){
         onDay(e.detail.day);open('stale');intent.current=''
@@ -162,7 +168,11 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
       <button className="link" onClick={()=>open('clock')}><SlidersHorizontal/>Custom times</button>
       <button className="link" onClick={()=>update({...initial,lessons:undefined,away:undefined})}><RotateCcw/>Restore sample</button>
     </div>
-    {p?<Schedule plan={p} onRules={()=>open('rules')} mode={mode} inputs={inputs} onMode={setMode} onExtend={cutoffMin=>update({cutoffMin})}/>:
+    {trial&&<div className="trial">
+      <span role="status"><b>Preview</b> · {trial.change}</span>
+      <button ref={undo} className="link" onClick={()=>update({lessons:undefined,away:undefined,...trial.before})}><Undo2/>Undo</button>
+    </div>}
+    {p?<Schedule plan={p} onRules={()=>open('rules')} mode={mode} inputs={inputs} onMode={setMode} onRecover={recover}/>:
       <div className="card waiting" role="status">{failed?<>Could not load the preview.<button className="neutral" onClick={()=>setRetry(retry+1)}>Retry</button></>:<><LoaderCircle className="spin"/> Checking the school day…</>}</div>}
     <div className="below">
       <button className="link" disabled={!p} onClick={()=>open('proof')}><ShieldCheck/>Cedar policy &amp; solver details</button>
@@ -196,7 +206,8 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
         <button className="primary" onClick={send} disabled={busy||(!day.local&&!password)}>{busy?<LoaderCircle className="spin"/>:<Send/>}{busy?'Saving…':'Publish notice'}</button></div>
     </Modal>}
     {panel==='sent'&&<Modal title={'Notice published · v'+day.version} close={close}>
-      <div className="callout success"><CheckCircle2/><div><b>{offlineDemo?'Simulated publication':'Cedar · '+day.receipt?.decision}</b><p>Saved revision {day.version} in {day.storage}.</p></div></div>
+      {!offlineDemo&&day.receipt&&<Receipt receipt={day.receipt}/>}
+      <div className="line saved"><CheckCircle2/>{offlineDemo?'Simulated publication · ':''}Saved revision {day.version} in {day.storage}.</div>
       <p className="small">Families opening an older link see the latest timetable. {offlineDemo?'Only this browser can access the rehearsal.':day.local?'The link works on this computer while the demo server runs.':''} No messages were sent.</p>
       <div className="actions"><CopyLink version={day.version}/><a className="primary" href={noticeURL(day.version)} target="_blank" rel="noreferrer">Open notice <ExternalLink/></a></div>
     </Modal>}
@@ -209,7 +220,6 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
   </main>
 }
 
-const hindiNames:Record<string,string>={Physics:'भौतिकी',Civics:'नागरिक शास्त्र',Biology:'जीवविज्ञान',Science:'विज्ञान',Chemistry:'रसायन विज्ञान',Maths:'गणित',Art:'कला',English:'अंग्रेज़ी',Hindi:'हिन्दी',History:'इतिहास',Lab:'प्रयोगशाला',Geography:'भूगोल',PE:'शारीरिक शिक्षा'}
 function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}){
   const queryVersion=Number(new URLSearchParams(location.search).get('v')||0)
   const [selected,choose]=useState('')
@@ -239,7 +249,13 @@ function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}
           <div className="notice-row"><span><small>{r.period}</small>{hi&&Object.hasOwn(hindiNames,r.subject)?hindiNames[r.subject]:r.subject}</span><span>{clock(r.startMin)} – {clock(r.endMin)}</span></div>
         </div>)}
         <p className="fine">{hi?'संस्करण':'Version'} {day.version} · {hi?'प्रकाशित':'Published'} {new Date(day.publishedAt!).toLocaleString(hi?'hi-IN':'en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST · {hi?'काल्पनिक विद्यालय':'Synthetic school data'}</p>
-        <div className="actions"><CopyLink version={day.version}/><button className="primary" onClick={()=>window.print()}><Printer/>{hi?'प्रिंट / PDF':'Print / PDF'}</button></div>
+        <div className="actions noticeActions">
+          <CopyLink version={day.version} hi={hi}/>
+          <button className={offlineDemo?'primary':'neutral'} onClick={()=>window.print()}><Printer/>{hi?'प्रिंट / PDF':'Print / PDF'}</button>
+          {/* Replacing the target discards the open dialog and any pending response. */}
+          {!offlineDemo&&<FamilyMessage key={[day.version,section,hi,offline].join('/')} version={day.version} section={section}
+            hi={hi} refresh={refresh} disabled={offline||queryVersion>day.version}/>}
+        </div>
       </>}
     </div>
   </main>

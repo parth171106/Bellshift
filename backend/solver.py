@@ -101,3 +101,62 @@ def solve(params):
         break
     stats["solveMs"] = (perf_counter_ns() - begin) / 1000000
     return result
+
+
+def recovery_options(params, plan):
+    """Find independently verified one-change alternatives for a blocked preview.
+
+    No plan is saved or authorised here. Each suggestion is solved again when
+    selected. Keep the times the user entered unless explicitly changing one.
+    """
+    if plan["status"] == "OK":
+        return []
+    groups, away = validate(params)
+    first, cutoff = params["startMin"], params["cutoffMin"]
+    options = []
+
+    def trial(kind, changes, unlock=None):
+        draft = {**params, **changes}
+        attempt = solve(draft)
+        if attempt["status"] == "OK":
+            return dict(kind=kind, startMin=draft["startMin"], cutoffMin=draft["cutoffMin"],
+                        endMin=attempt["slots"][-1]["endMin"], periodMin=attempt["periodMin"],
+                        movedCells=attempt["stats"]["movedCells"], unlock=unlock)
+
+    # Feasibility is not monotone: moving the bell can put a fixed lesson
+    # inside an absence. Test distinct overlap patterns in latest-first order.
+    seen = set()
+    for start in range(min(first - 1, cutoff - 230), 570, -1):
+        pattern = tuple(tuple(map(frozenset, unavailable(windows(start, d), away)))
+                        for d in LENGTHS if start + 7 * d + 20 <= cutoff)
+        if pattern in seen:
+            continue
+        seen.add(pattern)
+        option = trial("earlier", {"startMin": start})
+        if option:
+            options.append(option)
+            break
+
+    # A later bus can only open a new choice when a full period length fits.
+    for duration in reversed(LENGTHS):
+        end = first + 7 * duration + 20
+        if cutoff < end <= 930:
+            option = trial("later", {"cutoffMin": end})
+            if option:
+                options.append(option)
+                break
+
+    if not plan["deficitMin"]:
+        lessons = [row for group in groups.values() for row in group]
+        unlocks = []
+        for i, row in enumerate(lessons):
+            if row["locked"] and row["subject"] != "Lab":
+                edited = lessons.copy()
+                edited[i] = {**row, "locked": False}
+                option = trial("unlock", {"lessons": edited}, row)
+                if option:
+                    unlocks.append(option)
+        if unlocks:
+            # Stable ties follow the timetable's class and period order.
+            options.append(min(unlocks, key=lambda o: (-o["periodMin"], o["movedCells"])))
+    return options

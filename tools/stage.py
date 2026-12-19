@@ -11,7 +11,7 @@ base = root / ".local"
 base.mkdir(exist_ok=True)
 tmp = Path(tempfile.mkdtemp(dir=base, prefix="bundle-"))
 target = tmp / "backend"
-for file in [*src.glob("*.py"), src / "publish.cedar", *src.glob("static/**/*")]:
+for file in [*src.glob("*.py"), src / "publish.cedar", src / "subjects.hi.json", *src.glob("static/**/*")]:
     if file.is_file() and not file.is_symlink():
         dest = target / file.relative_to(src)
         dest.parent.mkdir(exist_ok=True, parents=True)
