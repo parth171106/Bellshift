@@ -31,7 +31,7 @@ On Windows, run **Start_BellShift.cmd** from a fresh checkout with the prerequis
 For a clean checkout use Python 3.12 or 3.13 with pip, Node 22 and npm.
 
 ```sh
-git clone https://github.com/parth171106/Bellshift.git
+git clone https://github.com/staticdreamio/Bellshift.git
 cd Bellshift
 python tools/setup_local.py
 cd web
