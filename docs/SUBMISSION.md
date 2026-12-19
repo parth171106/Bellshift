@@ -2,7 +2,7 @@
 
 **Winter Hacks 2026 · Education · AWS open-source Cedar**
 
-[Source code](https://github.com/parth171106/Bellshift) · [Live proof instructions](../README.md#aws-integration) · [Demo and verification notes](DEMO.md)
+[Source code](https://github.com/staticdreamio/Bellshift) · [Live proof instructions](../README.md#aws-integration) · [Demo and verification notes](DEMO.md)
 
 ## The problem
 
