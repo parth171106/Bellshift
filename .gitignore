@@ -14,3 +14,9 @@ __pycache__/
 backend/static/
 packages/
 *.bundle
+*.mp4
+*.webm
+*.mov
+*.wav
+BellShift*Preview.html
+BellShift*Rehearsal.html

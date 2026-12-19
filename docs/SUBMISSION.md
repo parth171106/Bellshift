@@ -1,0 +1,25 @@
+# BellShift
+
+**Winter Hacks 2026 · Education · AWS open-source Cedar**
+
+[Source code](https://github.com/parth171106/Bellshift) · [Live proof instructions](../README.md#aws-integration) · [Demo and verification notes](DEMO.md)
+
+## The problem
+
+A [Lucknow winter order](https://cdn.s3waas.gov.in/s3310dcbbf4cce62f762a2aaa148d556bd/uploads/2026/12/17975081113696.pdf) inspired a scheduling question. If the first bell moves later and the last bus still leaves at 13:30, how can a coordinator keep every lesson without double-booking a teacher?
+
+## How it works
+
+BellShift compares a simple time shift, shorter lessons and a repaired timetable. Coordinators can import an anonymous two-class CSV, mark staff absences and lock lessons. A Python solver chooses the longest feasible periods and moves as few lessons as possible. A separate checker verifies the result.
+
+In the fictional 09:40 example, swapping 9A Maths and Art preserves all 14 lessons and both lab blocks. Each class loses 70 teaching minutes. A 10:00 start is 20 minutes short, so publication is blocked. Families can switch classes and read one printable notice in English or Hindi.
+
+## Where AWS fits
+
+The Python service runs [Cedar](https://github.com/cedar-policy/cedar) locally through cedarpy. The [publication policy](../backend/publish.cedar) requires a coordinator, a verified timetable and a matching revision. The service recomputes the schedule and saves both classes in one conditional SQLite write. A reader receives HTTP 403. A stale coordinator receives HTTP 409. The optional AWS cloud template is unprovisioned.
+
+## Scope and disclosure
+
+The school, staff codes, absences and bus times are synthetic. The prototype handles two classes and has no measured field outcomes. The standalone rehearsal uses a TypeScript solver and simulates saves.
+
+ChatGPT and OpenAI Codex assisted with research, design, coding, testing, documentation and demo preparation. The walkthrough uses captures from the running Python app, Microsoft Heera synthetic narration and FFmpeg. Scheduling and publication use deterministic search and Cedar. [Dependencies and credits](../README.md#boundaries-and-credits)

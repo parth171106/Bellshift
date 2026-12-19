@@ -1,16 +1,24 @@
 # BellShift
 
-**A later first bell, with the fewest lessons moved.** BellShift repairs a winter school timetable when an early start becomes impractical. A coordinator can check the change, see who would be double-booked, and issue one revision for both classes. Families can print it in English or Hindi.
+**The first bell moves to 09:40. The last bus still leaves at 13:30.** BellShift helps a school coordinator keep every lesson, avoid staff clashes and publish one timetable for both classes. Families can read and print the notice in English or Hindi.
+
+![BellShift's repaired timetable with 9A Art in period 1 and Maths in period 3, ending at 13:30](docs/planner.jpg)
+
+In the example, moving Maths to period 2 would double-book the teacher with 9B. Swapping Maths with Art solves the conflict in two moves. Both lab blocks stay fixed. The cost is **70 fewer teaching minutes per class**. A 10:00 start leaves the day 20 minutes short, so BellShift blocks publication.
+
+**Winter Hacks 2026** · [Project summary](docs/SUBMISSION.md) · [AWS open-source Cedar policy](backend/publish.cedar) · [Demo and verification notes](docs/DEMO.md)
 
 A [Lucknow district order dated 17 December 2026](https://cdn.s3waas.gov.in/s3310dcbbf4cce62f762a2aaa148d556bd/uploads/2026/12/17975081113696.pdf) motivates the start after 09:30. We use a fictional school on Friday, 18 December. Its original timetable, staff absences, lab restrictions, dismissal times and lesson-length rules are illustrative. This prototype has no pupil records, school endorsement, attendance record or field-impact data.
 
 ## Run the local app
 
-The quickest route on Windows is **Start_BellShift.cmd**. It starts a loopback server and opens the planner. Keep its terminal open while using the app. Close with Ctrl+C. The release archive includes built browser assets and a digest-checked CPython 3.13 Windows x64 wheel for a network-free installation. The source checkout requires Node and npm for its first UI build and access to PyPI for the Python dependency.
+On Windows, run **Start_BellShift.cmd** from a fresh checkout with the prerequisites below. It sets up Cedar, builds the UI if needed and opens the planner on loopback. Keep the terminal open while using the app. Close with Ctrl+C. The first setup from GitHub downloads packages from PyPI and npm.
 
 For a clean checkout use Python 3.12 or 3.13 with pip, Node 22 and npm.
 
 ```sh
+git clone https://github.com/parth171106/Bellshift.git
+cd Bellshift
 python tools/setup_local.py
 cd web
 npm ci
