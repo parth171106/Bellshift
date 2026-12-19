@@ -24,7 +24,34 @@ assert.throws(()=>app.parseLocal(text.replace('Lab,L,true','Lab,L,false')))
 const empty={version:0,published:null,local:true,storage:'SQLite'}
 assert.match(render(app.Planner,{day:empty}),/Import CSV/)
 assert.match(render(app.Notice,{day:empty,offline:false}),/No notice published yet/)
+const offlineEmpty=render(app.Notice,{day:empty,offline:true})
+assert.match(offlineEmpty,/Reconnect to check for a notice/)
+assert.doesNotMatch(offlineEmpty,/No notice published yet/)
+// The same older link must stop claiming freshness until the server responds again.
+const saved={...empty,version:2,publishedAt:'2026-12-18T09:00:00Z',
+  published:{input:cases[0].params,schedule:cases[0].plan}}
+global.location.search='?v=1'
+const disconnected=render(app.Notice,{day:saved,offline:true})
+assert.match(disconnected,/may be out of date/)
+assert.doesNotMatch(disconnected,/latest notice/)
+assert.equal(disconnected.split('class="notice-row').length-1,8)
+assert.match(render(app.Notice,{day:saved,offline:false}),/Showing the latest notice, v2/)
+global.location.search='?v=3'
+assert.match(render(app.Notice,{day:saved,offline:false}),/linked version is unavailable/)
+global.location.search=''
 assert.match(render(app.ImportSheet,{source:seed.source}),/Download sample/)
+// Exact times can fall between dismissal presets. Suggest just the missing time.
+const customView=(startMin,cutoffMin,mode='Compressed')=>{
+  const inputs={startMin,cutoffMin,block:'M1'}
+  return render(app.Schedule,{plan:app.browserPreview(inputs,seed),mode,inputs})
+}
+const oneShort=customView(571,800)
+assert.match(oneShort,/1 minute short/)
+assert.match(oneShort,/Try 13:21 dismissal/)
+assert.match(customView(571,801),/Compare timetable strategies/)
+const oneLate=customView(581,880,'Original')
+assert.match(oneLate,/1 minute past dismissal/)
+assert.match(oneLate,/Shifting runs 1 minute late/)
 const stable=p=>({...p,stats:{...p.stats,solveMs:0}})
 let published=0,blocked=0,views=0
 for(const {params,plan} of cases){
@@ -41,7 +68,10 @@ for(const {params,plan} of cases){
       if(mode==='Repaired')assert.match(ui,/All 14 lessons retained/)
       if(mode==='Compressed')assert.equal((ui.match(/class="subject [a-zA-Z]+ conflict"/g)||[]).length,
                                             plan.baselines.compressedConflicts.length)
-    }else if(plan.deficitMin)assert(ui.includes(plan.deficitMin+' minutes short'))
+    }else if(plan.deficitMin){
+      assert(ui.includes(plan.deficitMin+(plan.deficitMin===1?' minute short':' minutes short')))
+      if(params.startMin===600&&params.cutoffMin===810)assert.match(ui,/Try 13:50 dismissal/)
+    }
     else assert(ui.includes('No valid assignment'))
     views++
   }

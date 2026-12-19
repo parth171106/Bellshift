@@ -13,13 +13,15 @@ For a clean checkout use Python 3.12 or 3.13 with pip, Node 22 and npm.
 ```sh
 python tools/setup_local.py
 cd web
-npm install
+npm ci
 npm run build
 cd ..
 python -u run.py
 ```
 
 Open [the planner](http://127.0.0.1:8741/) and [the family notice](http://127.0.0.1:8741/notice) on this computer. The SQLite file lives under the ignored .local folder. Set BELLSHIFT_PORT to an unused port for a separate, empty rehearsal school. A local link works on that computer only. Use Print / PDF to take a copy elsewhere. No messages are sent.
+
+If the server stops while a family notice is open, the page keeps the last loaded timetable and warns that it may be out of date. After the server restarts, use **Refresh** to check for changes. Opening the link in a new tab requires a running server.
 
 To edit the UI, run the Python service on its default port and run `npm run dev` in web in another terminal. Vite proxies the API. Rebuild before using the Python-served UI again.
 

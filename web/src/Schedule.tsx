@@ -5,7 +5,8 @@ import {clock, last, type Inputs,type Plan,type Slot,type Preview} from './api'
 
 type Mode='Original'|'Compressed'|'Repaired'
 export type {Mode}
-type Props={plan:Preview,onRules:()=>void,mode:Mode,inputs:Inputs,onMode:(m:Mode)=>void,onExtend:()=>void}
+type Props={plan:Preview,onRules:()=>void,mode:Mode,inputs:Inputs,onMode:(m:Mode)=>void,onExtend:(cutoffMin:number)=>void}
+const minutes=(n:number)=>n+(n===1?' minute':' minutes')
 const icons:Record<string,typeof Calculator>={Maths:Calculator,Hindi:Languages,English:BookOpen,Lab:FlaskConical,
   Art:Palette,History:Landmark,Geography:Globe2,PE:Volleyball}
 const sequence=[0,1,2,-1,3,4,5,6]
@@ -75,7 +76,7 @@ export function Comparison({p,input}:{p:Preview,input:Inputs}){
       </div>
       <span className={r.end>cap?'red':''}>{clock(r.end)}</span><span className={r.miss?'red':''}>{r.miss}</span><span>{r.moves}</span>
     </div>)}
-    <p className="fine">{b.overrunMin?'Shifting runs '+b.overrunMin+' minutes late. ':''}Each class keeps {rows[2].teaching} of 280 teaching minutes. ¹Clashes count affected lessons.</p>
+    <p className="fine">{b.overrunMin?'Shifting runs '+minutes(b.overrunMin)+' late. ':''}Each class keeps {rows[2].teaching} of 280 teaching minutes. ¹Clashes count affected lessons.</p>
   </section>
 }
 
@@ -84,6 +85,7 @@ export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
   const conflict=base.compressedConflicts
   const issueRows=base.compressedSlots.filter(s=>conflict.includes(s.lessonId))
   const enough=p.status==='OK'
+  const suggestedCutoff=inputs.cutoffMin+p.deficitMin
   const affected=base.compressedSlots.filter(s=>p.blockers.includes(s.lessonId))
   const explanations=[...new Set(issueRows.map(s=>{
     const w=p.source.away.find(w=>w.teacher===s.teacher&&w.startMin<s.endMin&&w.endMin>s.startMin)
@@ -100,9 +102,9 @@ export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
       </div>}
     </div>
     {!enough?<div className="impossible" role="alert"><div className="big-icon"><AlarmClock/></div>
-      <h2>{p.deficitMin?p.deficitMin+' minutes short':'No valid assignment'}</h2>
+      <h2>{p.deficitMin?minutes(p.deficitMin)+' short':'No valid assignment'}</h2>
       {p.deficitMin>0?<><p>Seven 30-minute lessons and a 20-minute break need 230 minutes. The selected day has {inputs.cutoffMin-inputs.startMin} minutes. Publishing is blocked.</p>
-      <button className="primary" onClick={onExtend}>Try {clock(Math.max(830,inputs.startMin+230))} dismissal</button></>:<>
+      <button className="primary" onClick={()=>onExtend(suggestedCutoff)}>Try {clock(suggestedCutoff)} dismissal</button></>:<>
       <p>{affected.length?'Even at 30 minutes, '+affected.map(r=>r.section+' '+r.subject+' (P'+r.period+', staff '+r.teacher+')').join(' and ')+' cannot move out of an absence window.':'No arrangement satisfies all staff absences, teacher assignments and fixed periods.'} Review availability or unlock a lesson. Publishing is blocked.</p>
       <button className="primary" onClick={onRules}>Edit availability &amp; locks</button></>}
     </div>:<>
@@ -113,7 +115,7 @@ export function Schedule({plan:p,mode,inputs,onMode,onExtend,onRules}:Props){
       </div>
       <div aria-live="polite">
         {orig?<div className="callout caution"><AlarmClock/><div><b>The usual first bell is too early</b>
-          <p>Moving every bell by {diff} minutes would end school at {clock(base.shiftEndMin)}{base.overrunMin?', '+base.overrunMin+' minutes past dismissal.':'.'}</p></div></div>:
+          <p>Moving every bell by {diff} minutes would end school at {clock(base.shiftEndMin)}{base.overrunMin?', '+minutes(base.overrunMin)+' past dismissal.':'.'}</p></div></div>:
         !fixed && issueRows.length>0?<div className="callout warning"><TriangleAlert/><div>
           <b>{issueRows.length} affected lesson{issueRows.length===1?'':'s'} · {issueRows.slice(0,4).map(s=>s.section+' '+s.subject+' P'+s.period).join(', ')}{issueRows.length>4?' and others':''}</b>
           <p>{explanations.slice(0,2).join(' ')}{!inputs.lessons&&inputs.block==='M1' && inputs.startMin===580 && p.periodMin===30?' Period 2 is taken by 9B.':''} Repair the timetable to find the fewest moves.</p>

@@ -11,7 +11,6 @@ import {Schedule,type Mode} from './Schedule'
 import './style.css'
 
 const family=offlineDemo?new URLSearchParams(location.search).has('notice'):location.pathname==='/notice'
-const queryVersion=Number(new URLSearchParams(location.search).get('v')||0)
 const equal=(a:Inputs,b?:Inputs)=>a.startMin===b?.startMin&&a.cutoffMin===b.cutoffMin&&a.block===b.block
   &&JSON.stringify(a.lessons)===JSON.stringify(b.lessons)&&JSON.stringify(a.away??[])===JSON.stringify(b.away??[])
 
@@ -163,7 +162,7 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
       <button className="link" onClick={()=>open('clock')}><SlidersHorizontal/>Custom times</button>
       <button className="link" onClick={()=>update({...initial,lessons:undefined,away:undefined})}><RotateCcw/>Restore sample</button>
     </div>
-    {p?<Schedule plan={p} onRules={()=>open('rules')} mode={mode} inputs={inputs} onMode={setMode} onExtend={()=>update({cutoffMin:Math.max(830,inputs.startMin+230)})}/>:
+    {p?<Schedule plan={p} onRules={()=>open('rules')} mode={mode} inputs={inputs} onMode={setMode} onExtend={cutoffMin=>update({cutoffMin})}/>:
       <div className="card waiting" role="status">{failed?<>Could not load the preview.<button className="neutral" onClick={()=>setRetry(retry+1)}>Retry</button></>:<><LoaderCircle className="spin"/> Checking the school day…</>}</div>}
     <div className="below">
       <button className="link" disabled={!p} onClick={()=>open('proof')}><ShieldCheck/>Cedar policy &amp; solver details</button>
@@ -212,6 +211,7 @@ function Planner({day,onDay}:{day:Day,onDay:(d:Day)=>void}){
 
 const hindiNames:Record<string,string>={Physics:'भौतिकी',Civics:'नागरिक शास्त्र',Biology:'जीवविज्ञान',Science:'विज्ञान',Chemistry:'रसायन विज्ञान',Maths:'गणित',Art:'कला',English:'अंग्रेज़ी',Hindi:'हिन्दी',History:'इतिहास',Lab:'प्रयोगशाला',Geography:'भूगोल',PE:'शारीरिक शिक्षा'}
 function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}){
+  const queryVersion=Number(new URLSearchParams(location.search).get('v')||0)
   const [selected,choose]=useState('')
   const [hi,hindi]=useState(false)
   const plan=day.published?.schedule
@@ -224,10 +224,14 @@ function Notice({day,refresh,offline}:{day:Day,refresh:()=>void,offline:boolean}
         <button className="link" onClick={refresh}><RefreshCw/>{hi?'अपडेट करें':'Refresh'}</button></div>
       <div className="line"><h1>{hi?'अभिभावक सूचना':'Family notice'}</h1><button className="link lang" onClick={()=>hindi(!hi)}>{hi?'English':'हिन्दी'}</button></div>
       <p className="small">{hi?'शुक्रवार, 18 दिसंबर 2026 · लखनऊ · भारतीय समय':datestr+' · Lucknow · IST'}</p>
-      {offline&&<div className="callout warning" role="alert">{hi?'कनेक्शन नहीं है। यह सूचना पुरानी हो सकती है।':'Offline. The saved notice may be out of date.'}</div>}
-      {queryVersion>day.version&&<div className="callout warning" role="alert">{hi?'लिंक का संस्करण उपलब्ध नहीं है। विद्यालय से समय की पुष्टि करें।':'The linked version is unavailable. Confirm the times with the school.'}</div>}
-      {queryVersion>0&&day.version>queryVersion&&<div className="callout caution" role="status">{hi?'पुरानी सूचना बदल गई है। नवीनतम संस्करण '+day.version+' दिखाया गया है।':'Version '+queryVersion+' has been replaced. Showing the latest notice, v'+day.version+'.'}</div>}
-      {!rows||!plan?<div className="empty"><FileText/><h2>{hi?'अभी कोई सूचना नहीं है':'No notice published yet'}</h2><p>{hi?'स्वीकृति के बाद नया समय यहाँ दिखेगा।':"The school's revised times will appear here after approval."}</p></div>:<>
+      {offline&&<div className="callout warning" role="alert">
+        {plan ? (hi?'कनेक्शन नहीं है। यह सूचना पुरानी हो सकती है।':'Offline. The saved notice may be out of date.')
+              : (hi?'कनेक्शन नहीं है। नई सूचना देखने के लिए फिर से जुड़ें।':'Offline. Reconnect to check for a notice.')}
+      </div>}
+      {!offline&&queryVersion>day.version&&<div className="callout warning" role="alert">{hi?'लिंक का संस्करण उपलब्ध नहीं है। विद्यालय से समय की पुष्टि करें।':'The linked version is unavailable. Confirm the times with the school.'}</div>}
+      {!offline&&queryVersion>0&&day.version>queryVersion&&<div className="callout caution" role="status">{hi?'पुरानी सूचना बदल गई है। नवीनतम संस्करण '+day.version+' दिखाया गया है।':'Version '+queryVersion+' has been replaced. Showing the latest notice, v'+day.version+'.'}</div>}
+      {!offline&&!plan&&<div className="empty"><FileText/><h2>{hi?'अभी कोई सूचना नहीं है':'No notice published yet'}</h2><p>{hi?'स्वीकृति के बाद नया समय यहाँ दिखेगा।':"The school's revised times will appear here after approval."}</p></div>}
+      {plan&&rows&&<>
         <div className="metrics"><div><b>{clock(rows[0].startMin)}</b>{hi?'पहली घंटी':'First bell'}</div><div><b>{clock(rows[6].endMin)}</b>{hi?'छुट्टी':'Dismissal'}</div><div><b>{plan.periodMin} {hi?'मिनट':'min'}</b>{hi?'प्रति पीरियड':'Lessons'}</div></div>
         <div className="line"><h3>{hi?'कक्षा':'Class'} {section}</h3><div className="switch">{sections.map(s=><button key={s} className={section===s?'active':''} aria-pressed={section===s} onClick={()=>choose(s)}>{s}</button>)}</div></div>
         {rows.map((r,i)=><div key={r.lessonId}>
