@@ -12,7 +12,7 @@ A [Lucknow winter order](https://cdn.s3waas.gov.in/s3310dcbbf4cce62f762a2aaa148d
 
 BellShift compares a simple time shift, shorter lessons and a repaired timetable. Coordinators can import an anonymous two-class CSV, mark staff absences and lock lessons. A Python solver chooses the longest feasible periods and moves as few lessons as possible. A separate checker verifies the result.
 
-In the fictional 09:40 example, swapping 9A Maths and Art preserves all 14 lessons and both lab blocks. Each class loses 70 teaching minutes.
+In the fictional 09:40 example, swapping 9A Maths and Art preserves all 14 lessons and both lab blocks. Each class loses 70 teaching minutes. [Why this repair?](why-repair.jpg) shows the cost of each alternative. Putting Maths in period 2 would move four lessons across two classes. Periods 3 and 7 each move two lessons, but period 3 shifts them just four periods in total instead of twelve.
 
 At 10:00 the school day is 20 minutes short. BellShift tests [two ways to recover](options.jpg). The coordinator can keep the 13:30 bus by opening at 09:40, or arrange a 13:50 bus to keep the later start. Each option can be previewed and undone. When staff availability blocks a locked lesson, BellShift can identify a single lock to release while keeping both times.
 

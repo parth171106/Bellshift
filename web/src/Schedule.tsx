@@ -1,7 +1,8 @@
-import {useLayoutEffect, useRef} from 'react'
-import {AlarmClock, ArrowLeftRight, ArrowRight, BookOpen, BusFront, Calculator, CheckCircle2, Clock3, Coffee, FlaskConical,
+import {useLayoutEffect, useRef, useState} from 'react'
+import {AlarmClock, ArrowLeftRight, ArrowRight, BookOpen, BusFront, Calculator, CheckCircle2, Clock3, Coffee, FlaskConical, GitCompareArrows,
   Globe2, Landmark, Languages, LockKeyhole, LockKeyholeOpen, Palette, Timer, TriangleAlert, Volleyball} from 'lucide-react'
 import {clock, last, type Inputs,type Plan,type Slot,type Preview,type Recovery} from './api'
+import {Placements} from './Placements'
 
 type Mode='Original'|'Compressed'|'Repaired'
 export type {Mode}
@@ -120,14 +121,18 @@ function Alternatives({plan:p,inputs,onRecover,onRules}:Pick<Props,'plan'|'input
 }
 
 export function Schedule(props:Props){
+  const [explaining,explain]=useState(false)
   const {plan:p,mode,inputs,onMode}=props
   if(p.status!=='OK')return <Alternatives {...props}/>
   const base=p.baselines, fixed=mode==='Repaired', orig=mode==='Original'
+  const canExplain=fixed&&p.placements.length>0
   const conflict=base.compressedConflicts
   const issueRows=base.compressedSlots.filter(s=>conflict.includes(s.lessonId))
   const explanations=[...new Set(issueRows.map(s=>{
     const w=p.source.away.find(w=>w.teacher===s.teacher&&w.startMin<s.endMin&&w.endMin>s.startMin)
-    return w?'Staff '+s.teacher+' is away '+clock(w.startMin)+'–'+clock(w.endMin)+'.':'Staff '+s.teacher+' is booked in both classes in period '+s.period+'.'
+    if(!w)return 'Staff '+s.teacher+' is booked in both classes in period '+s.period+'.'
+    const next=base.compressedSlots.find(r=>r.teacher===s.teacher&&r.section!==s.section&&r.period===s.period+1)
+    return 'Staff '+s.teacher+' is away '+clock(w.startMin)+'–'+clock(w.endMin)+'.'+(next?' Period '+next.period+' is taken by '+next.section+'.':'')
   }))]
   const diff=inputs.startMin-510
   const slots=fixed?p.slots:orig?base.compressedSlots.map(standard):base.compressedSlots
@@ -149,13 +154,16 @@ export function Schedule(props:Props){
           <p>Moving every bell by {diff} minutes would end school at {clock(base.shiftEndMin)}{base.overrunMin?', '+minutes(base.overrunMin)+' past dismissal.':'.'}</p></div></div>:
         !fixed && issueRows.length>0?<div className="callout warning"><TriangleAlert/><div>
           <b>{issueRows.length} affected lesson{issueRows.length===1?'':'s'} · {issueRows.slice(0,4).map(s=>s.section+' '+s.subject+' P'+s.period).join(', ')}{issueRows.length>4?' and others':''}</b>
-          <p>{explanations.slice(0,2).join(' ')}{!inputs.lessons&&inputs.block==='M1' && inputs.startMin===580 && p.periodMin===30?' Period 2 is taken by 9B.':''} Repair the timetable to find the fewest moves.</p>
-        </div></div>:<div className="callout success"><CheckCircle2/><div>
+          <p>{explanations.slice(0,2).join(' ')} Repair the timetable to find the fewest moves.</p>
+        </div></div>:<div className="callout success repairResult"><CheckCircle2/><div>
           <b>{fixed?p.changes.length+' lessons moved · 0 conflicts':'No staff conflicts'} · All 14 lessons retained</b>
           <p>{fixed && p.changes.length>0?p.changes.map(c=>c.section+' '+p.slots.find(s=>s.lessonId===c.lessonId)?.subject+' P'+c.fromPeriod+' → P'+c.toPeriod).join(' · ')+'. ':''}
           Both lab blocks stay fixed. School ends at {clock(last(p))}.</p>
-        </div></div>}
+        </div>
+          {canExplain&&<button className="neutral whyRepair" aria-haspopup="dialog" onClick={()=>explain(true)}><GitCompareArrows/>Why this repair?</button>}
+        </div>}
       </div>
       <Comparison p={p} input={inputs}/>
+      {canExplain&&explaining&&<Placements plan={p} close={()=>explain(false)}/>}
   </section>
 }

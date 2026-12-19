@@ -1,7 +1,7 @@
 /** Only the self-contained rehearsal uses this independent, in-browser solver.
  * It has no authorisation authority. The server never accepts its result.
  */
-import type {Absence,Inputs,Lesson,Preview,Recovery,Slot} from './api'
+import type {Absence,Inputs,Lesson,PlacementOption,Preview,Recovery,Slot} from './api'
 
 const header='section,period,subject,teacher,locked'
 export function parseLocal(csv:string):Lesson[]{
@@ -52,7 +52,14 @@ function candidates(rows:Lesson[],absent:Set<string>[]){
   return options
 }
 
-function solve(input:Inputs,seed:Preview):Preview{
+function moves(rows:Slot[]){
+  return rows.flatMap(r=>{
+    const old=Number(r.lessonId.slice(-1))
+    return old===r.period?[]:[{section:r.section,lessonId:r.lessonId,fromPeriod:old,toPeriod:r.period}]
+  })
+}
+
+function solve(input:Inputs,seed:Preview,explain=false):Preview{
   const start=performance.now(),lessons=input.lessons||seed.source.lessons
   const away:Absence[]=input.block==='NONE'?input.away||[]:[input.block==='M1'?
     {teacher:'M',startMin:590,endMin:610}:{teacher:'M',startMin:610,endMin:640}]
@@ -71,7 +78,8 @@ function solve(input:Inputs,seed:Preview):Preview{
   }
   const result:Preview={
     source:{lessons,away},authorization:{policy:seed.authorization.policy,cases:[]},status:'INFEASIBLE',
-    periodMin:null,slots:[],changes:[],attempts:[],blockers:[],recovery:[],deficitMin:Math.max(0,first+230-deadline),
+    periodMin:null,slots:[],changes:[],attempts:[],blockers:[],recovery:[],placements:[],
+    deficitMin:Math.max(0,first+230-deadline),
     reasonCodes:['DAY_TOO_SHORT'],stats:{movedCells:0,displacement:0,checkedPairs:0,validPairs:0,solveMs:0},
     baselines:{compressedMin:null,compressedSlots:[],compressedConflicts:[],
       shiftEndMin:first+300,shiftConflicts:hits(slots([base,base],40)),overrunMin:Math.max(0,first+300-deadline)}
@@ -82,6 +90,9 @@ function solve(input:Inputs,seed:Preview):Preview{
     baseline.compressedSlots=original;baseline.compressedMin=d;baseline.compressedConflicts=hits(original)
     const absent=base.map(i=>new Set(away.filter(w=>timing(i,d)<w.endMin&&timing(i,d)+d>w.startMin).map(w=>w.teacher)))
     const [left,right]=groups.map(g=>candidates(g,absent))
+    type Winner={rank:number,orders:number[][]}
+    const tracked=original.flatMap((row,j)=>explain&&baseline.compressedConflicts.includes(row.lessonId)
+      ? [{row,group:Math.floor(j/7),old:j%7,winners:new Array<Winner|undefined>(7)}] : [])
     let best:number[][]=[],score=Infinity
     for(const x of left)for(const y of right){
       result.stats.checkedPairs++
@@ -90,6 +101,10 @@ function solve(input:Inputs,seed:Preview):Preview{
       // Displacement never exceeds 84. Ascending DFS preserves the first lexical tie.
       const rank=(x.moved+y.moved)*100+x.cost+y.cost
       if(rank<score){score=rank;best=[x.order,y.order]}
+      for(const {group,old,winners} of tracked){
+        const i=(group===0?x:y).order.indexOf(old)
+        if(rank<(winners[i]?.rank??Infinity))winners[i]={rank,orders:[x.order,y.order]}
+      }
     }
     result.attempts.push({periodMin:d,checkedPairs:left.length*right.length,feasible:best.length>0})
     if(!best.length){
@@ -99,10 +114,19 @@ function solve(input:Inputs,seed:Preview):Preview{
     }
     result.status='OK';result.periodMin=d;result.reasonCodes=[];result.blockers=[]
     result.slots=slots(best,d)
-    result.changes=result.slots.flatMap(r=>{
-      const old=Number(r.lessonId.slice(-1))
-      return old===r.period?[]:[{section:r.section,lessonId:r.lessonId,fromPeriod:old,toPeriod:r.period}]
-    })
+    result.changes=moves(result.slots)
+    result.placements=tracked.map(({row,group,old,winners})=>({
+      lessonId:row.lessonId,
+      periods:base.map((i):PlacementOption=>{
+        const pick=winners[i],period=i+1
+        if(pick)return {period,reason:null,movedCells:Math.floor(pick.rank/100),
+          displacement:pick.rank%100,changes:moves(slots(pick.orders,d))}
+        const reason=absent[i].has(row.teacher)?'STAFF_AWAY'
+          :i!==old&&row.locked?'FIXED_LESSON'
+          :i!==old&&groups[group][i].locked?'FIXED_PERIOD':'NO_FIT'
+        return {period,reason,movedCells:null,displacement:null,changes:[]}
+      })
+    }))
     result.stats.movedCells=result.changes.length;result.stats.displacement=score%100
     break
   }
@@ -111,7 +135,7 @@ function solve(input:Inputs,seed:Preview):Preview{
 }
 
 export function browserPreview(input:Inputs,seed:Preview):Preview{
-  const plan=solve(input,seed)
+  const plan=solve(input,seed,true)
   if(plan.status==='OK')return plan
   const {startMin,cutoffMin}=input
   const {lessons}=plan.source

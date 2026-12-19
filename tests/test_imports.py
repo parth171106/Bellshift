@@ -89,6 +89,20 @@ class PhaseTwo(unittest.TestCase):
             item["locked"] = True
         self.assertEqual(solve(params)["status"], "INFEASIBLE")
 
+    def test_compare_locked_and_unlocked_sides_of_an_imported_double_booking(self):
+        params = custom()
+        params["away"] = []
+        params["lessons"][7]["teacher"] = "Q"
+        params["lessons"][0]["locked"] = True
+        plan = solve(params, explain=True)
+        fixed, movable = plan["placements"]
+        self.assertEqual((fixed["lessonId"], movable["lessonId"]), ("8A-1", "8B-1"))
+        self.assertEqual(fixed["periods"][0]["changes"], plan["changes"])
+        self.assertTrue(all(o["reason"] == "FIXED_LESSON" for o in fixed["periods"][1:]))
+        self.assertEqual(movable["periods"][0]["reason"], "NO_FIT")
+        self.assertTrue(any(o["reason"] is None for o in movable["periods"]))
+        self.assertTrue(all(o["reason"] == "FIXED_PERIOD" for o in movable["periods"][5:]))
+
     def test_forged_input(self):
         params = custom()
         for bad in [dict(block="M1"), dict(away=[dict(teacher="S", startMin=530, endMin=540)]),

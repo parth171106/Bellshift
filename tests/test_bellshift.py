@@ -34,6 +34,20 @@ class Timetable(unittest.TestCase):
         self.assertEqual(plan["slots"][3]["startMin"] - plan["slots"][2]["endMin"], 20)
         self.assertEqual(plan["slots"][-1]["endMin"], 810)
 
+    def test_period_comparison_counts_moves_in_both_classes(self):
+        explained = solve(DEFAULT, explain=True)
+        row, = explained["placements"]
+        self.assertEqual(row["lessonId"], "9A-1")
+        periods = row["periods"]
+        self.assertEqual([o["movedCells"] for o in periods], [None, 4, 2, None, None, 3, 2])
+        self.assertEqual([o["displacement"] for o in periods], [None, 4, 4, None, None, 10, 12])
+        self.assertEqual([o["reason"] for o in periods],
+                         ["STAFF_AWAY", None, None, "FIXED_PERIOD", "FIXED_PERIOD", None, None])
+        self.assertEqual({r["section"] for r in periods[1]["changes"]}, {"9A", "9B"})
+        self.assertEqual(periods[2]["changes"], explained["changes"])
+        self.assertNotIn("placements", solve(DEFAULT))
+        self.assertFalse(solve({**DEFAULT, "block": "NONE"}, explain=True)["placements"])
+
     def test_entire_preset_space(self):
         for start, end, block in product(STARTS, CUTOFFS, BLOCKS):
             inp = dict(startMin=start, cutoffMin=end, block=block)
@@ -114,6 +128,18 @@ class Publication(unittest.TestCase):
         public = self.app.handle("GET /api/day")[1]
         self.assertNotIn("lastRequestId", public)
         self.assertNotIn(self.key, json.dumps(public))
+
+    def test_comparison_is_preview_only(self):
+        status, preview = self.app.handle("POST /api/preview", DEFAULT)
+        self.assertEqual(status, 200)
+        self.assertTrue(preview["placements"])
+        with self.assertRaises(ValueError):
+            self.publish(self.intent(placements=preview["placements"]))
+        self.assertEqual(self.store.read()["version"], 0)
+        status, saved = self.publish(self.intent())
+        self.assertEqual(status, 200)
+        self.assertNotIn("placements", saved["published"]["schedule"])
+        self.assertEqual(saved["published"]["schedule"]["slots"], preview["slots"])
 
     def test_two_coordinators_finish_same_revision(self):
         barrier = Barrier(2, timeout=5)

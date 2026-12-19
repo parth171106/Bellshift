@@ -1,6 +1,6 @@
 # BellShift walkthrough
 
-The 2 minute 48 second video uses captures from the running Python service and synthetic English narration. Every class and staff window is fictional. The school day in the example is 18 December 2026. The server records the actual time of publication separately.
+The 2 minute 52 second video uses captures from the running Python service and synthetic English narration. Every class and staff window is fictional. The school day in the example is 18 December 2026. The server records the actual time of publication separately.
 
 ## Follow the demo
 
@@ -9,20 +9,23 @@ Start with an empty school database. For a separate session on Windows set `$env
 | Video | What to try | What to check |
 | --- | --- | --- |
 | 0:00 | Open the planner at 09:40 with a 13:30 bus. | The 9A Maths teacher is away during period 1 and teaching 9B in period 2. |
-| 0:17 | Select **Repair timetable**. | Art and Maths trade places. All 14 lessons and both fixed labs remain. |
-| 0:31 | Compare the three strategies. | A plain shift ends at 14:40. Shortening alone leaves a clash. The repair costs each class 70 teaching minutes. |
-| 0:46 | Open **Cedar policy & solver details**. | The solver checks 9,216 pairs and finds 6,064 valid ones. A separate checker validates the result. |
-| 1:02 | Set the first bell to 10:00. | The day is 20 minutes short. Preview a 13:50 dismissal, undo it, then try 09:40 to keep the bus. No notice has been published. |
-| 1:20 | Import the 8A / 8B sample, add Q away from 09:50 to 10:10, and lock both 8A Physics and Art. | Try unlocking 8A P1. Physics moves to period 7 and Art stays in period 3. Use **Undo** to recover the locked draft. |
-| 1:43 | Restore the sample, repair it, inspect the Cedar policy and try publishing as a reader. | The server denies the reader with HTTP 403. |
-| 2:01 | Review and publish as the coordinator. Try publishing from the second tab. | The receipt shows v0 matched and v1 saved. The older draft gets HTTP 409. |
-| 2:23 | Open the family notice. Prepare an English class message. Then choose 9B, switch to Hindi and prepare another copy. | Check the reader's Cedar receipt, revision, break and dismissal. The text can be copied without a local link. Nothing is sent automatically. |
+| 0:16 | Select **Repair timetable**. | Art and Maths trade places. All 14 lessons and both fixed labs remain. |
+| 0:30 | Compare the three strategies. | A plain shift ends at 14:40. Shortening alone leaves a clash. The repair costs each class 70 teaching minutes. |
+| 0:40 | Open **Cedar policy & solver details**. | The solver checks 9,216 pairs and finds 6,064 valid ones. A separate checker validates the result. |
+| 0:49 | Open **Why this repair?** and inspect periods 2 and 7. | Period 2 needs four moves. Periods 3 and 7 need two each. Period 3 saves eight steps. Closing the comparison leaves the original repair intact. |
+| 1:07 | Set the first bell to 10:00. | The day is 20 minutes short. Preview a 13:50 dismissal, undo it, then try 09:40 to keep the bus. No notice has been published. |
+| 1:25 | Import the 8A / 8B sample, add Q away from 09:50 to 10:10, and lock both 8A Physics and Art. | Try unlocking 8A P1. Physics moves to period 7 and Art stays in period 3. Use **Undo** to recover the locked draft. |
+| 1:48 | Restore the sample, repair it, inspect the Cedar policy and try publishing as a reader. | The server denies the reader with HTTP 403. |
+| 2:05 | Review and publish as the coordinator. Try publishing from the second tab. | The receipt shows v0 matched and v1 saved. The older draft gets HTTP 409. |
+| 2:27 | Open the family notice. Prepare an English class message. Then choose 9B, switch to Hindi and prepare another copy. | Check the reader's Cedar receipt, revision, break and dismissal. The text can be copied without a local link. Nothing is sent automatically. |
 
 ## Verification of the updated build · 19 December 2026
 
 The background browser exercised both time changes, undo, a pinned Maths lesson and the imported Physics example. The server blocked a reader and an outdated coordinator. It saved the approved timetable, prepared both English and Hindi messages and closed a v1 message on refresh when v2 replaced it. At a 390 × 844 viewport the Hindi message showed all seven lessons, the break and the copy button. The independent HTML rehearsal showed the same two time choices, labelled simulated publication and excluded the live message action.
 
-The local build passed 37 Python tests. The two solvers agreed on 104 inputs, including 42 blocked days and 35 suggested edits. Component checks rendered 312 timetable views and 62 feasible family notices. These are synthetic test cases. No field outcomes were measured.
+The browser also showed both affected lessons when M and E were absent together. Selecting period 2 for inspection, closing the dialog and publishing retained 9A Maths in period 3 in the saved message. The offline comparison also worked at a 360 × 780 viewport.
+
+The local build passed 40 Python tests. Both solvers agreed on 105 inputs, including 441 period comparisons, 42 blocked days and 35 suggested edits. An independent exhaustive test checked each affected lesson's destinations for all 36 presets. Component checks rendered 315 timetable views and 63 feasible family notices. These are synthetic test cases. No field outcomes were measured.
 
 [Project write-up and AI credits](SUBMISSION.md) · [Event](https://www.wemakedevs.org/aws/winter) · [Rules](https://www.wemakedevs.org/aws/winter/rules)
 

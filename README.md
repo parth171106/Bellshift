@@ -4,7 +4,17 @@
 
 ![BellShift's repaired timetable with 9A Art in period 1 and Maths in period 3, ending at 13:30](docs/planner.jpg)
 
-Moving 9A Maths to period 2 would double-book the teacher with 9B. Swapping Maths with Art solves the conflict in two moves. Both lab blocks stay fixed. The cost is **70 fewer teaching minutes per class**.
+**Why move Maths to period 3?** The teacher is away during period 1 and already teaching 9B in period 2. BellShift swaps 9A Maths with Art, keeps both lab blocks fixed and makes the cost explicit. Each class gives up **70 teaching minutes**.
+
+Select **Why this repair?** to compare all seven destinations for a lesson that had a conflict. Each row shows the best timetable for **both classes** if that lesson goes there. A move means one lesson changes period. A step is one period of distance for one lesson.
+
+| Where 9A Maths goes | Lessons moved | Total steps | Effect on the school |
+| --- | ---: | ---: | --- |
+| Period 2 | 4 | 4 | 9A swaps Maths and Hindi. 9B also has to move Maths and History. |
+| **Period 3** | **2** | **4** | Only 9A Maths and Art move, two periods each. |
+| Period 7 | 2 | 12 | Maths and PE each move six periods. |
+
+[Inspect the cross-class comparison](docs/why-repair.jpg) · [See the phone layout](docs/why-mobile.jpg)
 
 **What if the school opens at 10:00?** The day is 20 minutes short. BellShift blocks publication and solves two alternatives. Keep the 13:30 bus by opening at 09:40, or keep the 10:00 start and arrange a 13:50 departure. Preview either change and undo it before approval.
 
@@ -51,7 +61,7 @@ Open **Import CSV**. Download or try [the sample](examples/greenfield.csv). Impo
 ## A two-minute trial
 
 1. Start on **Compressed**. At 09:40, the 9A Maths teacher is unavailable from 09:50 until 10:10. Switching to the original view shows why retaining 40-minute periods would push the finish to 14:40.
-2. Press **Repair timetable**. Art moves to period 1, Maths moves to period 3. The same teacher is already teaching 9B in period 2. All four lab periods stay put. The day ends at 13:30. Each section gives up 70 instructional minutes.
+2. Press **Repair timetable**, then **Why this repair?**. Select periods 2 and 7. Inspect the extra moves in 9B and the longer swap with PE. Close the comparison. The draft still has 9A Maths in period 3 and ends at 13:30.
 3. Open **Cedar policy & solver details** and test a reader publish. The server returns HTTP 403. Inspect the policy. Close the dialog and review the schedule.
 4. Open a second planner tab before publishing. In the first tab select **Review & publish**, then **Publish notice**. Open the notice and switch class or language. Try to publish a different draft from the older tab. The server should return HTTP 409 and offer a fresh review.
 5. Change the first bell to 10:00 with a 13:30 limit. Try **13:50 dismissal**, then **Undo**. Try **09:40 first bell**. Check the school and bus arrangements before acting on a time change.
@@ -85,6 +95,8 @@ The program tries equal periods of 40, 35, then 30 minutes with a 20-minute brea
 
 There are at most 5! × 5! = 14,400 candidate pairs per duration. Filtering each class before joining leaves 9,216 pairs in the default case. Of those, 6,064 meet the shared-resource constraints. The solver minimises the number of changed cells, then absolute period displacement, then lesson IDs in row order. One move cannot permute a row. A two-cell fix is therefore optimal for this example. The independent checker reconstructs times, subjects, rooms and teachers from the fixture. A separate brute-force test verifies the complete ranking for all 36 presets.
 
+During a preview the solver also keeps the best complete pair for each possible destination of every lesson flagged by the compressed timetable. These comparisons share the original search. Each feasible alternative passes the independent verifier at the selected period length. Unavailable rows distinguish staff absences, fixed lessons, occupied fixed periods and combinations with no valid assignment. The comparison is read-only and stays out of published records.
+
 Runtime grows factorially with movable lessons and exponentially across extra sections. This exact solver is deliberately limited to the two-section case. A district-wide system would need a different model, school-specific data and authenticated identities.
 
 ## AWS integration
@@ -111,7 +123,7 @@ python -m unittest discover -s tests -v
 python tools/check_parity.py
 ```
 
-The parity command requires web dependencies. It compares 104 scenarios, including 35 suggested edits across the blocked cases, and renders 312 React timetable views without launching a browser. Generate a standalone file with `python tools/rehearsal.py BellShift_Preview.html` after building the web app. Live Cedar receipts and family message preparation require the Python app.
+The parity command requires web dependencies. It compares 105 scenarios, 441 period choices and 35 suggested edits across blocked cases. It renders 315 React timetable views without launching a browser. Generate a standalone file with `python tools/rehearsal.py BellShift_Preview.html` after building the web app. Live Cedar receipts and family message preparation require the Python app.
 
 Tests cover CSV validation, multiple staff windows, fixed lessons, schedule corruption, minimality, all presets, minute-level boundaries, two simultaneous writers, stale writes, retries, missing credentials, HTTP wire parsing, static assets, Lambda events and a fake DynamoDB table. Run the frontend build first to include the asset test. See [the optional deployment notes](infra/README.md) for the separate cloud path.
 
@@ -121,7 +133,7 @@ Tests cover CSV validation, multiple staff windows, fixed lessons, schedule corr
 | --- | --- |
 | GET /api/day | Latest version, timestamp, publication and policy receipt. Starts at revision 0. |
 | POST /api/import | Accepts a JSON object with one csv string. Returns 14 validated lesson records or an actionable 400 response. No state is changed. |
-| POST /api/preview | JSON object with startMin, cutoffMin and block. Use block NONE and supply lessons and an away array of teacher, startMin and endMin objects for custom rules. Returns slots, changes, conflicts, primary search statistics, policy examples and a recovery array of feasible edits for blocked inputs. |
+| POST /api/preview | JSON object with startMin, cutoffMin and block. Use block NONE and supply lessons and an away array of teacher, startMin and endMin objects for custom rules. Returns slots, changes, conflicts, search statistics and policy examples. The placements array compares destinations for affected lessons. The recovery array suggests feasible edits for blocked inputs. |
 | POST /api/publish | JSON object with input, expectedVersion and a lowercase canonical UUID requestId. Requires X-Editor-Key. Server recomputes slots. |
 | POST /api/message | Accepts only expectedVersion, section and language (en or hi). Verifies the saved schedule and returns text and a Cedar receipt. Reads one snapshot and sends nothing. |
 | GET /api/local-session | Loopback demo only. A same-origin request with X-BellShift set to coordinator receives the ephemeral editor token. This route does not exist in Lambda. |

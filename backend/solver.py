@@ -50,7 +50,44 @@ def candidates(lessons, absent):
         yield tuple(order), teachers, cost
 
 
-def solve(params):
+def assignment(params, groups, times, duration, key):
+    """Rebuild and independently check a winner before reporting its cost."""
+    moved, distance, a, b = key
+    slots = as_slots(groups, (a, b), times)
+    changes = [dict(section=r["section"], lessonId=r["lessonId"],
+                    fromPeriod=int(r["lessonId"][-1]), toPeriod=r["period"])
+               for r in slots if int(r["lessonId"][-1]) != r["period"]]
+    plan = dict(status="OK", periodMin=duration, slots=slots, changes=changes,
+                stats=dict(movedCells=moved, displacement=distance))
+    if not verify(params, plan):
+        raise RuntimeError("Independent verification failed")
+    return plan
+
+
+def placement_report(params, groups, times, duration, absent, tracked):
+    """Compare full schedules at the chosen duration for each original clash."""
+    report = []
+    for lesson, _, old, winners in tracked:
+        periods = []
+        for i, key in enumerate(winners):
+            option = dict(period=i + 1, movedCells=None, displacement=None, changes=[], reason=None)
+            if key is not None:
+                choice = assignment(params, groups, times, duration, key)
+                option.update(choice["stats"], changes=choice["changes"])
+            elif lesson["teacher"] in absent[i]:
+                option["reason"] = "STAFF_AWAY"
+            elif i != old and lesson["locked"]:
+                option["reason"] = "FIXED_LESSON"
+            elif i != old and groups[lesson["section"]][i]["locked"]:
+                option["reason"] = "FIXED_PERIOD"
+            else:
+                option["reason"] = "NO_FIT"
+            periods.append(option)
+        report.append(dict(lessonId=lesson["lessonId"], periods=periods))
+    return report
+
+
+def solve(params, *, explain=False):
     groups, away = validate(params)
     begin = perf_counter_ns()
     first, cutoff = params["startMin"], params["cutoffMin"]
@@ -62,6 +99,8 @@ def solve(params):
     result = dict(status="INFEASIBLE", reasonCodes=["DAY_TOO_SHORT"], periodMin=None,
                   deficitMin=max(0, first + 230 - cutoff), slots=[], changes=[],
                   baselines=base, stats=stats, attempts=[], blockers=[])
+    if explain:
+        result["placements"] = []
     for duration in LENGTHS:
         times = windows(first, duration)
         if times[-1][1] > cutoff:
@@ -73,6 +112,10 @@ def solve(params):
         result["reasonCodes"] = ["RESOURCE_CONFLICT"]
         # Shared lab rooms never overlap because their slots are locked at import.
         pools = [list(candidates(lessons, absent)) for lessons in groups.values()]
+        # In the same exhaustive pass, retain the best pair for each possible
+        # destination of a clashing lesson. Neither class is held artificially fixed.
+        tracked = [(row, j // 7, j % 7, [None] * 7) for j, row in enumerate(standard)
+                   if explain and row["lessonId"] in hits]
         best = None
         for (a, ta, ca), (b, tb, cb) in product(*pools):
             stats["checkedPairs"] += 1
@@ -82,22 +125,22 @@ def solve(params):
             key = (ca[0] + cb[0], ca[1] + cb[1], a, b)
             if best is None or key < best:
                 best = key
+            for _, group, old, winners in tracked:
+                destination = (b if group else a).index(old)
+                if winners[destination] is None or key < winners[destination]:
+                    winners[destination] = key
         result["attempts"].append(dict(periodMin=duration, checkedPairs=len(pools[0])*len(pools[1]),
                                        feasible=best is not None))
         if best is None:
             result["blockers"] = [r["lessonId"] for r in standard
                                   if r["locked"] and r["teacher"] in absent[r["period"] - 1]]
             continue
-        moved, distance, a, b = best
-        stats.update(movedCells=moved, displacement=distance)
-        slots = as_slots(groups, (a, b), times)
-        changes = [dict(section=r["section"], lessonId=r["lessonId"],
-                        fromPeriod=int(r["lessonId"][-1]), toPeriod=r["period"])
-                   for r in slots if int(r["lessonId"][-1]) != r["period"]]
-        result.update(status="OK", reasonCodes=[], periodMin=duration, slots=slots,
-                      changes=changes, blockers=[])
-        if not verify(params, result):
-            raise RuntimeError("Independent verification failed")
+        winner = assignment(params, groups, times, duration, best)
+        stats.update(winner["stats"])
+        result.update(status="OK", reasonCodes=[], periodMin=duration, slots=winner["slots"],
+                      changes=winner["changes"], blockers=[])
+        if tracked:
+            result["placements"] = placement_report(params, groups, times, duration, absent, tracked)
         break
     stats["solveMs"] = (perf_counter_ns() - begin) / 1000000
     return result

@@ -40,7 +40,7 @@ class Service:
                 return 400, dict(error="INVALID_CSV", message=str(exc))
         if route == "POST /api/preview":
             groups, windows = validate(body)
-            result = solve(body)
+            result = solve(body, explain=True)
             result["recovery"] = recovery_options(body, result)
             result["source"] = dict(lessons=[r for rows in groups.values() for r in rows], away=windows)
             result["authorization"] = audit(result["status"] == "OK", self.store.read()["version"])

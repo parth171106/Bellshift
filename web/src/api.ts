@@ -19,7 +19,11 @@ export type Plan = {
 }
 export type Recovery = {kind:'earlier'|'later'|'unlock',startMin:number,cutoffMin:number,
   endMin:number,periodMin:number,movedCells:number,unlock:Lesson|null}
-export type Preview = Plan & {source:Source,recovery:Recovery[],authorization:{policy:string,cases:Decision[]}}
+export type PlacementOption = {period:number,movedCells:number|null,displacement:number|null,
+  reason:'STAFF_AWAY'|'FIXED_LESSON'|'FIXED_PERIOD'|'NO_FIT'|null,changes:Plan['changes']}
+export type Placement = {lessonId:string,periods:PlacementOption[]}
+export type Preview = Plan & {source:Source,recovery:Recovery[],placements:Placement[],
+  authorization:{policy:string,cases:Decision[]}}
 export type Day = {version:number,publishedAt:string|null,receipt:Decision|null,local:boolean,
   storage:string, published:{input:Inputs,schedule:Plan}|null}
 export const initial:Inputs = {startMin:580,cutoffMin:810,block:'M1'}

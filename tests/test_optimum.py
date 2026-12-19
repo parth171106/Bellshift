@@ -48,10 +48,36 @@ class Optimality(unittest.TestCase):
                 if best is not None:
                     expected = (length, *best[:3])
                     break
-            answer = solve(dict(startMin=start, cutoffMin=end, block=block))
+            answer = solve(dict(startMin=start, cutoffMin=end, block=block), explain=True)
             actual = None
             if answer["status"] == "OK":
                 actual = (answer["periodMin"], answer["stats"]["movedCells"],
                           answer["stats"]["displacement"],
                           tuple(int(s["lessonId"].split("-")[1]) for s in answer["slots"]))
             self.assertEqual(actual, expected, (start, end, block))
+            if expected is None:
+                self.assertEqual(answer["placements"], [])
+                continue
+            # Use the independently sorted set of complete schedules to check
+            # every feasible destination and its exact two-class set of moves.
+            clashes = [lesson for lesson, pos in (("9A-1", 0), ("9B-2", 1)) if pos not in available]
+            self.assertEqual([row["lessonId"] for row in answer["placements"]], clashes)
+            valid = [r for r in ranking if set(r[3:]) <= available]
+            for row in answer["placements"]:
+                pos = 3 if row["lessonId"] == "9A-1" else 4
+                for i, option in enumerate(row["periods"]):
+                    self.assertEqual(option["period"], i + 1)
+                    choice = next((r for r in valid if r[pos] == i), None)
+                    if choice is None:
+                        self.assertIsNotNone(option["reason"])
+                        self.assertIsNone(option["movedCells"])
+                        self.assertIsNone(option["displacement"])
+                        self.assertFalse(option["changes"])
+                        continue
+                    self.assertIsNone(option["reason"])
+                    self.assertEqual((option["movedCells"], option["displacement"]), choice[:2])
+                    ids = list(baseline)
+                    for move in option["changes"]:
+                        offset = 0 if move["section"] == "9A" else 7
+                        ids[offset + move["toPeriod"] - 1] = move["fromPeriod"]
+                    self.assertEqual(tuple(ids), choice[2])

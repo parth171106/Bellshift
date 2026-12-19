@@ -46,14 +46,20 @@ def scenarios():
                away=[dict(teacher="Q", startMin=590, endMin=610)])
     yield dict(startMin=580, cutoffMin=810, block="NONE",
                away=[dict(teacher="L", startMin=0, endMin=1440)])
+    lessons = parse_csv(sample)
+    lessons[0]["locked"] = True
+    lessons[7]["teacher"] = "Q"
+    yield dict(lessons=lessons, startMin=580, cutoffMin=810, block="NONE", away=[])
 
 
 def main():
     seed = dict(source=dict(lessons=example(), away=[]), authorization=dict(policy="",cases=[]))
     cases = []
     for params in scenarios():
-        plan = solve(params)
-        cases.append(dict(params=params, plan=plan, recovery=recovery_options(params, plan)))
+        plan = solve(params, explain=True)
+        placements = plan.pop("placements")
+        cases.append(dict(params=params, plan=plan, placements=placements,
+                          recovery=recovery_options(params, plan)))
     data = dict(seed=seed,cases=cases,sample=parse_csv((ROOT / "examples/greenfield.csv").read_text(encoding="utf8")))
     subprocess.run(["node","check-ui.cjs"], cwd=ROOT/"web", input=json.dumps(data), text=True, check=True)
 

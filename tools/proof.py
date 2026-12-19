@@ -25,6 +25,10 @@ def main():
         print(f'{stats["checkedPairs"]:,} pairs tested | {stats["validPairs"]:,} valid | '
               f'{stats["movedCells"]} moves | {stats["solveMs"]:.2f} ms')
         print("9A:", "  ".join(s["subject"] for s in plan["slots"][:7]))
+        print("9A Maths at the selected lesson length:")
+        for entry in plan["placements"][0]["periods"]:
+            details = entry["reason"] or f'{entry["movedCells"]} moves, {entry["displacement"]} steps'
+            print(f'    P{entry["period"]}    {details}')
 
         def attempt(label, expected_code, key, start=580, version=0):
             body = dict(input={**DEFAULT, "startMin": start}, expectedVersion=version,

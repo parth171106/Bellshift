@@ -7,7 +7,7 @@ const {renderToStaticMarkup}=require('react-dom/server')
 const {seed,cases,sample}=JSON.parse(fs.readFileSync(0,'utf8'))
 const dest=path.resolve('node_modules/.bellshift-test.cjs')
 const src=fs.readFileSync('src/main.tsx','utf8').split('createRoot(document.')[0]+
-  '\nexport {Schedule,Notice,Planner,ImportSheet,RuleEditor}; export {browserPreview,parseLocal} from "./offline";'
+  '\nexport {Schedule,Notice,Planner,ImportSheet,RuleEditor}; export {browserPreview,parseLocal} from "./offline"; export {Placements} from "./Placements";'
 buildSync({
   stdin:{contents:src,loader:'tsx',resolveDir:path.resolve('src')},
   jsx:'automatic',bundle:true,platform:'node',format:'cjs',outfile:dest,
@@ -59,16 +59,30 @@ assert.match(oneLate,/1 minute past dismissal/)
 assert.match(oneLate,/Shifting runs 1 minute late/)
 const stable=p=>({...p,stats:{...p.stats,solveMs:0}})
 let published=0,blocked=0,views=0
-let alternatives=0
-for(const {params,plan,recovery} of cases){
+let alternatives=0,periodChecks=0
+for(const {params,plan,recovery,placements} of cases){
   const preview=app.browserPreview(params,seed)
-  const {source,authorization,recovery:options,...status}=preview
+  const {source,authorization,recovery:options,placements:comparisons,...status}=preview
   assert.deepEqual(stable(status),stable(plan))
   assert.deepEqual(options,recovery)
+  assert.deepEqual(comparisons,placements)
+  periodChecks+=comparisons.length*7
+  if(comparisons.length){
+    const dialog=render(app.Placements,{plan:preview})
+    assert(dialog.includes('Why this repair?')&&!dialog.includes('undefined')&&!dialog.includes('NaN'))
+    assert.equal((dialog.match(/aria-pressed="true"/g)||[]).length,1)
+    assert.equal(dialog.includes('Affected lesson'),comparisons.length>1)
+    for(const row of comparisons){
+      const recommended=plan.slots.find(s=>s.lessonId===row.lessonId)
+      assert.deepEqual(row.periods[recommended.period-1].changes,plan.changes)
+      assert.equal(row.periods.length,7)
+    }
+  }
   alternatives+=options.length
   assert.match(render(app.RuleEditor,{source}),/Apply rules/)
   for(const mode of ['Original','Compressed','Repaired']){
     const ui=render(app.Schedule,{plan:preview,mode,inputs:params})
+    assert.equal(ui.includes('Why this repair?'),mode==='Repaired'&&comparisons.length>0)
     assert(!ui.includes('undefined')&&!ui.includes('NaN'))
     if(plan.status==='OK'){
       assert.equal(ui.split('data-lesson=').length-1,14)
@@ -95,4 +109,4 @@ for(const {params,plan,recovery} of cases){
     published++
   }else blocked++
 }
-console.log({matchedCases:cases.length,scheduleViews:views,feasibleNotices:published,blockedCases:blocked,alternatives})
+console.log({matchedCases:cases.length,scheduleViews:views,feasibleNotices:published,blockedCases:blocked,alternatives,periodChecks})
